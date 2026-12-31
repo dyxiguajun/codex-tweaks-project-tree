@@ -1,0 +1,164 @@
+/* Native hit targets and focus styles remain intact. Only replace the project glyph. */
+[data-codex-tweaks-project-tree-folder] {
+  position: relative;
+  font-size: 0;
+}
+[data-codex-tweaks-project-tree-folder] > * {
+  opacity: 0 !important;
+}
+[data-codex-tweaks-project-tree-folder]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%) scale(0.9);
+  background: #fff;
+  clip-path: path(
+    evenodd,
+    'M3 3H7Q7.9 3 8.4 3.55L10 5.1H15Q17.3 5.1 17.3 7.4V8H18.1Q20.2 8 19.6 10.1L17.7 15.5Q17.1 17 15.4 17H2.9Q.7 17 .7 14.8V5.3Q.7 3 3 3ZM2.15 12.6L3.15 9.6Q3.7 8 5.4 8H15.85V7.4Q15.85 6.55 15 6.55H9.4L7.4 4.6Q7.25 4.45 7 4.45H3Q2.15 4.45 2.15 5.3ZM2.7 15.55H15.5Q16.1 15.55 16.35 14.95L18.25 9.45H5.35Q4.75 9.45 4.5 10.05Z'
+  );
+}
+[data-codex-tweaks-project-tree-row='closed'] [data-codex-tweaks-project-tree-folder]::after {
+  clip-path: path(
+    evenodd,
+    'M3.4 3H7.1Q7.9 3 8.5 3.6L10.2 5.3H16.6Q19 5.3 19 7.7V14.6Q19 17 16.6 17H3.4Q1 17 1 14.6V5.4Q1 3 3.4 3ZM3.4 4.5Q2.5 4.5 2.5 5.4V14.6Q2.5 15.5 3.4 15.5H16.6Q17.5 15.5 17.5 14.6V7.7Q17.5 6.8 16.6 6.8H9.6L7.4 4.6Q7.3 4.5 7 4.5Z'
+  );
+}
+[data-codex-tweaks-project-tree-row='selected'] [data-codex-tweaks-project-tree-folder]::after {
+  background: #509dff;
+}
+/* Light sidebars need a subtle edge around the white outline. */
+:is(.light, [data-theme='light'])
+  [data-codex-tweaks-project-tree-row]:not([data-codex-tweaks-project-tree-row='selected'])
+  [data-codex-tweaks-project-tree-folder] {
+  filter: drop-shadow(0 0 0.75px #45546a) drop-shadow(0 0 0.55px #45546a);
+}
+[data-codex-tweaks-project-tree-depth] {
+  margin-inline-start: var(--ct-pt-inset, 18px) !important;
+}
+[data-codex-tweaks-project-tree-depth='2'] {
+  --ct-pt-inset: 36px;
+}
+[data-codex-tweaks-project-tree-depth='3'] {
+  --ct-pt-inset: 54px;
+}
+[data-codex-tweaks-project-tree-depth='4'] {
+  --ct-pt-inset: 72px;
+}
+[data-codex-tweaks-project-tree-depth='5'] {
+  --ct-pt-inset: 90px;
+}
+[data-codex-tweaks-project-tree-hidden] {
+  display: none !important;
+}
+
+[data-codex-tweaks-project-tree-layout='stack'] {
+  display: flex !important;
+  flex-direction: column !important;
+}
+[data-codex-tweaks-project-tree-ordered] {
+  order: var(--ct-pt-rank) !important;
+}
+
+/* Insertion marks exist only for the duration of a project drag. */
+html[data-ct-pt-drag],
+html[data-ct-pt-drag] * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+[data-ct-pt-moving] {
+  opacity: 0.4 !important;
+  transition: opacity 90ms ease-out;
+}
+.ct-pt-drag-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483645;
+  pointer-events: none;
+  contain: layout style paint;
+  --accent: #62adff;
+}
+.ct-pt-drag-ui * {
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.ct-pt-insert {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: transform 80ms ease-out;
+  box-shadow: 0 0 0 1px #0b142644;
+}
+.ct-pt-insert[hidden] {
+  display: none !important;
+}
+.ct-pt-insert::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -2px;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #142f4a;
+}
+.ct-pt-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 3px;
+  max-width: min(236px, 88vw);
+  padding: 8px 12px;
+  border: 1px solid #ffffff26;
+  border-radius: 11px;
+  background: #242833f7;
+  color: #f7f9fc;
+  box-shadow: 0 5px 18px #0004;
+  font:
+    500 13px/17px system-ui,
+    'Microsoft YaHei UI',
+    sans-serif;
+}
+.ct-pt-ghost span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ct-pt-tip {
+  color: var(--accent);
+  font:
+    normal 11px/15px system-ui,
+    'Microsoft YaHei UI',
+    sans-serif;
+}
+.ct-pt-drag-ui[data-allowed='no'] .ct-pt-tip {
+  color: #b7c1d0;
+}
+:is(.light, [data-theme='light']) .ct-pt-drag-ui {
+  --accent: #126adc;
+}
+:is(.light, [data-theme='light']) .ct-pt-ghost {
+  background: #fffffff7;
+  color: #17283b;
+  border-color: #b7c9dd;
+}
+:is(.light, [data-theme='light']) .ct-pt-insert::before {
+  box-shadow: 0 0 0 2px #fff;
+}
+:is(.light, [data-theme='light']) .ct-pt-drag-ui[data-allowed='no'] .ct-pt-tip {
+  color: #687588;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-pt-insert,
+  [data-ct-pt-moving] {
+    transition: none !important;
+  }
+}

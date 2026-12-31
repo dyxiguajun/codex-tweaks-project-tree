@@ -1,0 +1,40 @@
+{
+  "name": "ct-project-tree",
+  "version": "1.0.0",
+  "description": "按目录自动嵌套 Codex 侧栏项目，支持折叠、同级拖动排序和选中高亮。Nested local projects with sibling reordering.",
+  "type": "module",
+  "author": "dyxiguajun",
+  "license": "MIT",
+  "homepage": "https://github.com/dyxiguajun/codex-tweaks-project-tree",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dyxiguajun/codex-tweaks-project-tree.git"
+  },
+  "keywords": [
+    "codex-tweaks-package",
+    "codex-tweaks-layout",
+    "codex-tweaks-node",
+    "project-tree"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {},
+  "codexTweaks": {
+    "apiVersion": 3,
+    "entrypoints": {
+      "renderer": "src/index.js",
+      "node": "src/node.js"
+    },
+    "permissions": {
+      "node": {
+        "reason": "以只读模式查询本机 Codex 项目索引中的项目、顺序和 ID 映射，在本地按目录计算层级，仅将项目 ID 关系传给侧栏。不读取聊天记录或 API 密钥，不联网。"
+      }
+    },
+    "priority": 20,
+    "packageDependencies": {}
+  }
+}
