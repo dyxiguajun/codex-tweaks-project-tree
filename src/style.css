@@ -51,9 +51,6 @@
 [data-codex-tweaks-project-tree-depth='5'] {
   --ct-pt-inset: 90px;
 }
-[data-codex-tweaks-project-tree-hidden] {
-  display: none !important;
-}
 
 [data-codex-tweaks-project-tree-layout='stack'] {
   display: flex !important;
@@ -290,9 +287,9 @@ button[data-ct-pt-compose]:disabled {
 [data-ct-filed] {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   min-width: 0;
-  padding: 1px 0 2px;
+  padding: 0;
 }
 [data-ct-filed] > button {
   display: flex;
@@ -303,9 +300,16 @@ button[data-ct-pt-compose]:disabled {
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 1.4;
-  min-height: 31px;
-  padding: 5px 9px 5px 32px;
+  font-size: var(--text-base, 14px);
+  font-weight: 400;
+  line-height: 20px;
+  min-height: var(--height-token-row, 30px);
+  padding: 4px 7px;
+  padding-inline-start: 32px;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  color: color-mix(in srgb, currentColor 90%, transparent);
   cursor: pointer;
   text-align: start;
   min-width: 0;
@@ -315,11 +319,6 @@ button[data-ct-pt-compose]:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
-}
-[data-ct-filed-chat]::after {
-  content: '↗';
-  font-size: 12px;
-  opacity: 0.48;
 }
 [data-ct-filed] > button:hover,
 [data-ct-filed] > button[data-current] {
@@ -344,4 +343,10 @@ button[data-ct-pt-compose]:disabled {
 [data-ct-filed-name]::after {
   content: attr(data-ct-filed-name);
   font-size: 13px;
+}
+
+/* Also suppress the desktop's archive spacer and any display utility. */
+[data-sidebar-navigation-root] [data-codex-tweaks-project-tree-hidden],
+[data-codex-tweaks-project-tree-hidden] {
+  display: none !important;
 }

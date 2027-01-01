@@ -20,6 +20,9 @@ const WATCH = [
   PROJECT,
   FOLD,
   THREAD_ACTIVE,
+  'data-app-action-sidebar-thread-id',
+  'data-app-action-sidebar-project-list-id',
+  'data-app-action-sidebar-project-show-all',
   'aria-current',
   'data-sidebar-active-conversation',
   'data-sidebar-project-drop-zone',
@@ -439,10 +442,20 @@ function mount(root, records, settings, compose, openChat) {
       indented = new Set();
     for (const [nav, nativeRows] of lists) {
       const rows = controls.insert(nativeRows, usedButtons);
+      const filed = filing?.prepare(rows, mark, nav, ({ container }) => {
+        mark(container, HIDDEN, '');
+        const list = container.closest('[data-sidebar-archive-list]');
+        if (!list) return;
+        let slot = container;
+        while (slot.parentElement && slot.parentElement !== list) slot = slot.parentElement;
+        if (slot !== container && slot.querySelectorAll(CONTAINER).length === 1)
+          mark(slot, HIDDEN, '');
+      });
       const parents = visibleParents(rows, registry);
+      const selected = filed?.selected || selectedHeader(rows);
+      filing?.paint(rows, mark, parents, selected, filed?.current);
       const arrangement = arrange(rows, parents, mark, rank, reorder);
       views.push({ nav, rows, parents, ...arrangement });
-      const selected = filing?.paint(rows, mark, arrangement, nav) || selectedHeader(rows);
       for (const [id, { header, container, closed }] of rows) {
         let depth = 0,
           hidden = false;
@@ -521,7 +534,23 @@ function mount(root, records, settings, compose, openChat) {
           queue(1);
           continue;
         }
-        if (m.attributeName === 'aria-expanded' && !el.matches(ROW)) continue;
+        if (
+          m.attributeName === 'aria-expanded' &&
+          !el.matches(ROW) &&
+          !(filing && el.closest('[data-app-action-sidebar-project-list-id]'))
+        )
+          continue;
+        queue(2);
+        return;
+      }
+      // The desktop can mount a loader, then replace it with just a text
+      // node. Watch the native list only, excluding streaming and our panel.
+      if (
+        filing &&
+        sidebar &&
+        el.closest('[data-app-action-sidebar-project-list-id]') &&
+        !el.closest('[data-app-action-sidebar-thread-id],[data-ct-filed]')
+      ) {
         queue(2);
         return;
       }
@@ -542,7 +571,10 @@ function mount(root, records, settings, compose, openChat) {
                 n.hasAttribute('data-ct-pt-folder-row') ||
                 n.hasAttribute('data-ct-pt-compose'))) ||
             (filing &&
-              (subtree(n, '[data-app-action-sidebar-thread-id]') ||
+              (subtree(
+                n,
+                '[data-app-action-sidebar-thread-id],[data-app-action-sidebar-project-list-id]',
+              ) ||
                 (nodes === m.removedNodes &&
                   n.hasAttribute('data-ct-filed') &&
                   !n.parentElement))) ||

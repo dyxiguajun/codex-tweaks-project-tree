@@ -27,6 +27,7 @@ npm test --prefix checks
 
 ```sh
 node checks/browser-fixture.mjs
+node checks/sidebar-fixture.mjs
 npx --yes esbuild@0.25.9 src/index.js --bundle --platform=browser --format=cjs --target=chrome120 --sourcemap=inline '--define:process.env.NODE_ENV="production"' --outfile=dist/interaction-review/bundle.js
 TREE_CHECK_BUNDLE="$PWD/dist/interaction-review/bundle.js" node --test checks/interaction.mjs
 python3 -I -B -m http.server 48621 --bind 127.0.0.1 --directory dist/interaction-review
@@ -39,6 +40,8 @@ playwright-cli --session tree-review open http://127.0.0.1:48621/ --browser=chro
 playwright-cli --session tree-review snapshot
 playwright-cli --session tree-review run-code --filename checks/browser.js
 playwright-cli --session tree-review run-code --filename checks/browser-folders.js
+playwright-cli --session tree-review run-code --filename checks/browser-library.js
+playwright-cli --session tree-review run-code --filename checks/browser-sidebar.js
 playwright-cli --session tree-review close
 ```
 

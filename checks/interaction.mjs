@@ -721,3 +721,111 @@ test('目标被过滤时保留原生入口，显示更多和重挂载不重复',
   await tick();
   assert.equal(doc.querySelectorAll('[data-ct-filed]').length, 1);
 });
+
+test('本机会话键去重，来源被复用为远程或未知会话后立即恢复', async (t) => {
+  const data = [
+    { ids: ['P'] },
+    { ids: ['A'], parent: 'P', shortcuts: [{ id: 't-B', from: 'B', title: 'Link' }] },
+    { ids: ['B'], parent: 'A', mergedInto: 'A' },
+  ];
+  const { q, box, header, tick, doc, stop } = await setup(t, false, { invoke: async () => data });
+  const attr = 'data-app-action-sidebar-thread-id';
+  const b = q('#B [' + attr + ']');
+  b.setAttribute(attr, 'local:t-B');
+  b.setAttribute('data-app-action-sidebar-thread-active', 'true');
+  await tick();
+  assert.equal(header('A').getAttribute(prefix + 'row'), 'selected');
+  assert(q('#A [data-ct-filed-chat][aria-current=page]'));
+  assert(box('B').hasAttribute(prefix + 'hidden'));
+  b.setAttribute(attr, 'remote:t-B');
+  await tick();
+  assert(!box('B').hasAttribute(prefix + 'hidden'));
+  b.setAttribute(attr, 'local:t-B');
+  const copy = doc.createElement('div');
+  copy.setAttribute(attr, 'local:t-B');
+  box('A').append(copy);
+  await tick();
+  assert(!q('[data-ct-filed-chat]'));
+  assert(!copy.hasAttribute(prefix + 'hidden'));
+  assert(box('B').hasAttribute(prefix + 'hidden'));
+  stop();
+  assert(!box('B').hasAttribute(prefix + 'hidden'));
+});
+
+test('延迟空提示仅在有子项时隐藏，保护菜单、同名聊天与真正的空文件夹', async (t) => {
+  const data = [
+    { ids: ['P'] },
+    { ids: ['A'], parent: 'P', shortcuts: [{ id: 't-B', from: 'B', title: '暂无聊天' }] },
+    { ids: ['B'], mergedInto: 'A' },
+    { ids: ['C'] },
+  ];
+  const { box, doc, q, tick, stop } = await setup(t, false, { invoke: async () => data });
+  q('nav').tabIndex = -1;
+  for (const id of ['A', 'P', 'C']) {
+    const list = doc.createElement('div');
+    list.setAttribute('data-app-action-sidebar-project-list-id', id);
+    box(id).querySelector('[data-app-action-sidebar-thread-id]').replaceWith(list);
+    box(id).firstElementChild.setAttribute('aria-current', 'page');
+    if (id === 'C')
+      box(id).firstElementChild.setAttribute('data-app-action-sidebar-project-collapsed', 'true');
+  }
+  await tick();
+  const list = q('#A [data-app-action-sidebar-project-list-id]');
+  box('P').firstElementChild.removeAttribute('aria-current');
+  list.innerHTML = '<div class="hint">暂无聊天</div><button><span>暂无聊天</span></button>';
+  q('#P [data-app-action-sidebar-project-list-id]').innerHTML = '<div class="hint">No chats</div>';
+  await tick();
+  const h = '[' + prefix + 'hidden]';
+  assert(q('#A .hint').closest(h));
+  assert(q('#P .hint').closest(h));
+  assert(!list.querySelector('button span').closest(h));
+  assert(!q('#A [data-ct-filed-chat]').closest(h));
+  list.innerHTML =
+    '<div data-app-action-sidebar-thread-id="local:real"><span>暂无聊天</span></div>';
+  q('#C [data-app-action-sidebar-project-list-id]').innerHTML = '<div class="hint">暂无聊天</div>';
+  box('C').firstElementChild.setAttribute('data-app-action-sidebar-project-collapsed', 'false');
+  await tick();
+  assert(!list.querySelector('span').closest(h));
+  assert(!q('#C .hint').closest(h));
+  stop();
+  assert(!doc.querySelector(h));
+});
+
+test('收起概览不影响新建、菜单、修饰键，首次打开和停用均还原原生状态', async (t) => {
+  const data = [
+    { ids: ['P'] },
+    { ids: ['A'], parent: 'P', shortcuts: [{ id: 'one', title: 'Chat' }] },
+    { ids: ['B'], parent: 'P' },
+  ];
+  const { doc, box, q, header, tick, stop, w } = await setup(t, false, {
+    invoke: async () => data,
+  });
+  for (const id of ['A', 'B']) {
+    const list = doc.createElement('div');
+    list.setAttribute('data-app-action-sidebar-project-list-id', id);
+    box(id).append(list);
+    if (id === 'A') header(id).setAttribute('aria-expanded', 'true');
+  }
+  await tick();
+  let native = 0;
+  header('A').onclick = () => native++;
+  assert.equal(header('A').getAttribute('aria-expanded'), 'false');
+  q('#A .add').click();
+  q('#A .menu').click();
+  header('A').dispatchEvent(new w.MouseEvent('click', { bubbles: true, metaKey: true }));
+  await tick();
+  assert.equal(native, 3);
+  assert(!q('#A [data-ct-filed-chat]'));
+  header('A').dispatchEvent(
+    new w.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }),
+  );
+  await tick();
+  assert(q('#A [data-ct-filed-chat]'));
+  assert.equal(header('A').getAttribute('aria-expanded'), 'true');
+  assert.equal(native, 3);
+  header('A').click();
+  assert.equal(native, 4);
+  stop();
+  assert(!header('B').hasAttribute('aria-expanded'));
+  assert.equal(header('A').getAttribute('aria-expanded'), 'true');
+});
