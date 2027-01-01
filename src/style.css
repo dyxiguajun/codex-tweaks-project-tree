@@ -63,6 +63,15 @@
   order: var(--ct-pt-rank) !important;
 }
 
+/* Follow the displayed project order without moving host DOM nodes or
+   overriding tabindex. Older renderers retain their native focus order. */
+[data-codex-tweaks-project-tree-flow='flex'] {
+  reading-flow: flex-visual;
+}
+[data-codex-tweaks-project-tree-flow='grid'] {
+  reading-flow: grid-rows;
+}
+
 /* Insertion marks exist only for the duration of a project drag. */
 html[data-ct-pt-drag],
 html[data-ct-pt-drag] * {
@@ -161,4 +170,95 @@ html[data-ct-pt-drag] * {
   [data-ct-pt-moving] {
     transition: none !important;
   }
+}
+
+/* Local workspace sections share the host's type size and color scheme. */
+button[data-ct-pt-group] {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  margin-block: 3px 2px;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+button[data-ct-pt-group]:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+button[data-ct-pt-group]:focus-visible {
+  outline: 2px solid #509dff;
+  outline-offset: -2px;
+}
+button[data-ct-pt-group]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1.5px) rotate(45deg);
+  opacity: 0.72;
+}
+button[data-ct-pt-group][aria-expanded='false']::before {
+  transform: rotate(-45deg);
+}
+button[data-ct-pt-group] > span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+button[data-ct-pt-group] > span:last-child {
+  margin-inline-start: auto;
+  opacity: 0.62;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+button[data-ct-pt-group][data-codex-tweaks-project-tree-hidden] {
+  display: none !important;
+}
+
+[data-ct-pt-settings] {
+  max-width: 40rem;
+  padding: 16px 0;
+  color: inherit;
+  font: inherit;
+}
+[data-ct-pt-settings] label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-ct-pt-settings] input {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  accent-color: #2979dc;
+  cursor: pointer;
+}
+[data-ct-pt-settings] p {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  opacity: 0.75;
+}
+[data-ct-pt-settings] [role='status'] {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  opacity: 1;
 }

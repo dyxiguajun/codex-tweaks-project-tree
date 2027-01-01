@@ -1,7 +1,9 @@
 // Project ranks are scoped to one folder, including the root. Never rewrite a
 // Codex database, a conversation assignment or a filesystem path.
 const STORE = 'ct-project-tree:order:1';
-const zh = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('zh');
+const zh = (document.documentElement.lang || navigator.language || '')
+  .toLowerCase()
+  .startsWith('zh');
 const samePlace = zh ? '原位置' : 'Current position';
 function destination(title, after) {
   if (zh) return `放在「${title}」${after ? '后面' : '前面'}`;
@@ -11,7 +13,7 @@ const HIDDEN = 'data-codex-tweaks-project-tree-hidden';
 const SOURCE = 'data-ct-pt-moving';
 const HEADER = '[data-codex-tweaks-project-tree-row]';
 const skip =
-  'input,textarea,select,a,[contenteditable="true"],[role="menuitem"],[role="menu"],[data-app-action-sidebar-thread-id]';
+  'input,textarea,select,a,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="combobox"],[role="searchbox"],[role="menuitem"],[role="menu"],[data-sidebar-preview-action],[data-app-action-sidebar-thread-id]';
 const treeRowVisible = (r) => r?.container.isConnected && !r.container.hasAttribute(HIDDEN);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const groupKey = (id) => (id == null ? 'root' : `folder:${id}`);
@@ -42,6 +44,7 @@ function merge(base, preference) {
   return base.map((id) => (members.has(id) ? known[index++] : id));
 }
 function nameOf(row) {
+  if (row.virtual) return row.header.firstElementChild.textContent;
   const label = row.header.querySelector(
     '[data-sidebar-project-name],[data-app-action-sidebar-project-name],.label',
   );
@@ -50,7 +53,12 @@ function nameOf(row) {
     'button,svg,[aria-hidden="true"],[data-sidebar-project-drop-zone="project-icon"]',
   ))
     extra.remove();
-  return (label?.textContent || copy.textContent || row.header.getAttribute('aria-label') || (zh ? '项目' : 'Project'))
+  return (
+    label?.textContent ||
+    copy.textContent ||
+    row.header.getAttribute('aria-label') ||
+    (zh ? '项目' : 'Project')
+  )
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 48);
@@ -81,12 +89,11 @@ function make(tag, cls) {
   el.className = cls;
   return el;
 }
-export function createReorder(getViews, paint) {
+export function createReorder(getViews, paint, flushStructure) {
   let saved = load(),
     drag = null,
     frame = 0,
-    blockClick = null,
-    blockTimer = 0;
+    blockClick = null;
   const order = (parent, ids) => merge(ids, saved.get(groupKey(parent)) || []);
   const listeners = [],
     animations = new Set();
@@ -96,7 +103,13 @@ export function createReorder(getViews, paint) {
   }
   function find(el) {
     const header = el?.closest?.(HEADER);
-    if (!header || el.closest(skip)) return;
+    if (
+      !header ||
+      header.hasAttribute('data-ct-pt-group') ||
+      el.isContentEditable ||
+      el.closest(skip)
+    )
+      return;
     const action = el.closest('button,[role="button"],[role="checkbox"],[role="switch"]');
     if (
       action &&
@@ -110,7 +123,7 @@ export function createReorder(getViews, paint) {
       for (const [id, row] of view.rows) {
         if (header !== row.header || !treeRowVisible(row)) continue;
         const parent = view.parents.get(id) || null;
-        return { id, header, parent, nav: view.nav };
+        return { id, header, parent, nav: view.nav, siblings: view.children.get(parent) };
       }
     }
   }
@@ -118,9 +131,19 @@ export function createReorder(getViews, paint) {
     const v = getViews().find((view) => view.nav === d.nav);
     if (
       !v?.children ||
+      !d.header.isConnected ||
       v.rows.get(d.id)?.header !== d.header ||
       !treeRowVisible(v.rows.get(d.id)) ||
       (v.parents.get(d.id) || null) !== d.parent
+    )
+      return;
+    // Reordering is based on the visible sibling slots at pointer-down. If
+    // React replaces the source or filters the list, discard the old drop plan.
+    const siblings = v.children.get(d.parent);
+    if (
+      !siblings ||
+      siblings.length !== d.siblings.length ||
+      siblings.some((id, i) => id !== d.siblings[i] || !treeRowVisible(v.rows.get(id)))
     )
       return;
     return v;
@@ -173,8 +196,12 @@ export function createReorder(getViews, paint) {
     );
   }
   function down(e) {
+    // The next physical press ends any suppression from the previous gesture.
+    // A fixed timeout would let a slow release after Escape toggle a folder.
+    if (drag && drag.pointer === e.pointerId) finish(false);
     blockClick = null;
     if (
+      e.defaultPrevented ||
       e.pointerType === 'touch' ||
       e.isPrimary === false ||
       e.button !== 0 ||
@@ -311,12 +338,18 @@ export function createReorder(getViews, paint) {
     const tip = allowed
       ? winner.tip
       : !inside
-        ? (zh ? '松开取消' : 'Release to cancel')
+        ? zh
+          ? '松开取消'
+          : 'Release to cancel'
         : winner?.sourceSlot
           ? samePlace
           : winner
-            ? (zh ? '继续滚动查看落点' : 'Scroll to see the target')
-            : (zh ? '仅限同级排序' : 'Same folder only');
+            ? zh
+              ? '继续滚动查看落点'
+              : 'Scroll to see the target'
+            : zh
+              ? '仅限同级排序'
+              : 'Same folder only';
     if (d.tip.textContent !== tip) d.tip.textContent = tip;
     d.ui.dataset.allowed = allowed ? 'yes' : 'no';
     d.line.hidden = !allowed;
@@ -364,6 +397,7 @@ export function createReorder(getViews, paint) {
     drag = null;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    if (d.active || !apply) blockClick = d.pointer;
     if (!d.active) return;
     d.ui.remove();
     for (const { container } of d.source) container.removeAttribute(SOURCE);
@@ -371,11 +405,6 @@ export function createReorder(getViews, paint) {
     try {
       if (d.header.hasPointerCapture(d.pointer)) d.header.releasePointerCapture(d.pointer);
     } catch {}
-    blockClick = d.pointer;
-    clearTimeout(blockTimer);
-    blockTimer = setTimeout(() => {
-      blockClick = null;
-    }, 250);
     if (apply && d.plan) commit(d, d.plan);
   }
   function up(e) {
@@ -384,6 +413,8 @@ export function createReorder(getViews, paint) {
     if (d.active) {
       e.preventDefault();
       e.stopPropagation();
+      flushStructure();
+      if (drag !== d) return;
       d.x = e.clientX;
       d.y = e.clientY;
       preview(d, false);
@@ -391,13 +422,15 @@ export function createReorder(getViews, paint) {
     finish(true);
   }
   function keyboard(e) {
-    if (e.key === 'Escape' && drag?.active) {
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+    if (e.key === 'Escape' && drag) {
       e.preventDefault();
       e.stopPropagation();
       finish(false);
       return;
     }
     if (
+      drag ||
       !e.altKey ||
       !e.shiftKey ||
       e.ctrlKey ||
@@ -405,6 +438,7 @@ export function createReorder(getViews, paint) {
       !['ArrowUp', 'ArrowDown', 'Home'].includes(e.key)
     )
       return;
+    flushStructure();
     const d = find(e.target);
     if (!d) return;
     const v = current(d);
@@ -451,7 +485,7 @@ export function createReorder(getViews, paint) {
     if (
       blockClick != null &&
       e.detail !== 0 &&
-      (e.pointerId === blockClick || e.target.closest?.(HEADER))
+      (e.pointerId === blockClick || (e.pointerId == null && e.target.closest?.(HEADER)))
     ) {
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -460,7 +494,7 @@ export function createReorder(getViews, paint) {
   });
   for (const name of ['resize', 'scroll']) listen(window, name, schedule, true);
   listen(window, 'storage', (e) => {
-    if (e.key === STORE) {
+    if (e.key === STORE || (e.key === null && e.storageArea === localStorage)) {
       finish(false);
       saved = load();
       paint();
@@ -468,9 +502,14 @@ export function createReorder(getViews, paint) {
   });
   return {
     order,
+    reconcile() {
+      if (!drag) return;
+      if (!current(drag)) finish(false);
+      else schedule();
+    },
     dispose() {
       finish(false);
-      clearTimeout(blockTimer);
+      blockClick = null;
       for (const remove of listeners) remove();
       for (const a of animations) a.cancel();
     },

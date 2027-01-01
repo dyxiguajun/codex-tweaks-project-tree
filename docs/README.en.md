@@ -1,36 +1,56 @@
 # Codex Project Tree
 
-Group existing local Codex projects by their nearest registered parent directory. Collapse a whole branch, highlight the active project in blue, and drag a project with its descendants to reorder siblings. A blue line shows the drop position.
+Group local Codex projects by folder. Add `Workspace/Website` and `Workspace/Mobile` and you can collapse the whole workspace, even if its parent was never added as a project.
 
-[中文](../README.md) · [Download ZIP](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases/latest/download/ct-project-tree.zip)
+**[Download the ZIP](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases/latest/download/ct-project-tree.zip)** · [Releases and checksums](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases) · [中文](../README.md)
 
-<img src="preview.png" alt="Synthetic sidebar showing a blue insertion line above Design Kit while moving Mobile" width="300">
+<img src="preview.png" alt="Sample project sidebar with a Workspace folder, an Apps group and Website highlighted." width="318">
+
+The preview uses the actual renderer with fictional projects and a sample conversation.
 
 ## Install
 
-1. Install [Codex Tweaks](https://github.com/codex-tweaks/codex-tweaks) and Node.js 22.13 or newer with `node:sqlite`, npm and npx.
-2. In Packages, install the ZIP locally or use Git with the latest semantic version tag.
+This third-party [Codex Tweaks](https://github.com/codex-tweaks/codex-tweaks) API v3 package needs Node.js 22.13 or later with `node:sqlite`, npm and npx. No additional launcher or service is required.
+
+1. In Codex Tweaks, open Packages and install `ct-project-tree.zip` locally. For Git updates, choose Install from Git and select the latest stable version tag from this repository.
 
    ```text
    https://github.com/dyxiguajun/codex-tweaks-project-tree.git
    ```
 
-3. Review `ct-project-tree`, build if prompted, approve the Node revision if you trust it, and enable the package. Connect to Codex via Codex Tweaks and group the sidebar by project. Disable any other project tree first.
+2. Build `ct-project-tree` when prompted. Review the code, grant Node access to the exact build you trust and enable the package. Use only one project tree at a time.
+3. Connect Tweaks to Codex. Group the sidebar by project and show more projects if needed. Automatic folders are on by default.
 
-No Cockpit Tools account or custom launcher is required. This is an unofficial API v3 package.
+**Starting a chat in the parent folder** requires adding that directory as a local Codex project. Numbered groups are disclosure controls. When the real project is visible its native row, conversations and new chat action take precedence. The package never imports chats, changes their membership or moves files.
 
 ## Controls
 
-Click a project to expand or collapse it. Drag a title to reorder siblings. Press Escape or drop outside the list to cancel. With a title focused, use **Alt + Shift + Up/Down** to move it or **Alt + Shift + Home** to reset that sibling group. Ordering affects only this local view. Files, project membership and conversations stay in place.
+- Click a group or use Enter, Space, Left or Right to collapse or expand it. The count includes loaded descendants.
+- Drag a project title among siblings. A parent moves with its children. Press Escape or release outside the list to cancel.
+- Focus a project and use Alt / Option + Shift + Up or Down to move it. Alt / Option + Shift + Home resets sibling order.
+- **Settings → Project Tree** shows index and sidebar counts. Turn off automatic folders to keep only real project parents. The tree still works if the settings adapter is unavailable.
+- Disabling the package restores native presentation and keeps your local preferences.
 
-## Permissions
+## If the list stays flat
 
-Codex Tweaks grants Node packages **full code execution as your OS user**. Review [the backend](../src/node.js) and [path matching](../src/hierarchy.js) before granting access. The implementation opens `$CODEX_HOME/.codex-global-state.sqlite` read-only, defaulting to `~/.codex`. It queries three project metadata settings and returns only IDs and parent links to the renderer. It does not scan workspace files, read API keys or chat bodies, or contact a network service. No runtime npm dependencies are required.
+Check the connection, Node authorization and `CODEX_HOME`. Expand the project list. The visible window refreshes roughly every four seconds and retries a busy index.
 
-The renderer uses sidebar project labels, collapse and selection markers, and stores sibling IDs under `ct-project-tree:order:1` in local storage. Disabling removes the visual changes and listeners. Saved ranks persist.
+Grouping requires separate child branches. Single-branch chains are compressed. Drive and share roots, home and its ancestors, top-level Desktop, Documents and Downloads in home, and hidden paths are skipped for automatic headings. Existing projects retain their hierarchy. Indentation is capped at five levels. Remote rows are left alone, multi-root projects use a shared path, and distinct IDs at the same path remain separate. Use Codex to locate filtered or archived conversations.
 
-## Compatibility
+## Updates and rollback
 
-Built with Codex Tweaks 3.5.13 and tested with Node.js 26 on Windows using a read-only index and an isolated sidebar fixture. macOS is unverified. Remote and multi-root projects are excluded from automatic nesting. Paths are normalized without resolving symlinks. A hidden parent is skipped until visible again. Index and DOM changes in future Codex versions may require updates.
+Use the Tweaks Git updater to select a newer or older stable tag. For manual installations, keep the previous ZIP and back up any local edits. If the host rejects a duplicate package, disable and remove the backed-up copy in the package manager before installing the desired ZIP. Rebuild and review Node access again when prompted.
 
-Run `node --test` for the backend tests. Build the repository root in Codex Tweaks. Released under the [MIT license](../LICENSE).
+## Permissions and privacy
+
+**Node authorization grants full local execution as your user.** Review the [backend](../src/node.js), [folder matching](../src/workspace.js) and [renderer](../src/index.js) before granting access.
+
+- The backend reads local projects, order and ID aliases in `.codex-global-state.sqlite` and project fields in the `projects` and `project_roots` tables of `state_5.sqlite`. Either index can work alone. It uses an absolute `CODEX_HOME` or defaults to `~/.codex`. On macOS and Linux it checks one symlink hop at registered roots under home and only accepts targets under home.
+- The UI receives IDs, aliases, parent relationships and folder labels. It uses sidebar titles, selection and collapse markers. Preferences, disclosure state and ordering are stored locally under `ct-project-tree:` keys.
+- No directory scans, conversation queries, credential access, model requests, runtime networking or third-party runtime packages. Installation and compiler downloads may need a connection.
+
+## Compatibility and development
+
+Targets Codex Tweaks API v3. Browser interactions were tested in an isolated Chrome sidebar on macOS. Tests cover Windows paths and UNC shares. These checks do not certify every desktop host or screen reader. Tab order depends on renderer support for CSS reading-flow.
+
+See [tests and packaging](https://github.com/dyxiguajun/codex-tweaks-project-tree/tree/main/checks). [MIT license](../LICENSE).

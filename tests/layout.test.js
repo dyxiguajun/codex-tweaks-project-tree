@@ -156,3 +156,219 @@ test('RPC ignores caller-supplied paths and cleans up without creating databases
     else process.env.CODEX_HOME = old;
   }
 });
+
+import { workspaceLayout } from '../src/workspace.js';
+
+const group = (rows, title) => rows.find((r) => r.title === title)?.ids[0];
+
+test('sibling projects form stable compact folders without registered parents', () => {
+  const projects = {
+    ui: project('/work/Team/Design/UI'),
+    icons: project('/work/Team/Design/Icons'),
+    web: project('/work/Team/Products/Web'),
+    again: project('/work/Team/Products/Web'),
+    lone: project('/other/a/b/c'),
+  };
+  const make = (order) => workspaceLayout(projects, order, { ui: 'newUi' }, '/home/demo', 'linux');
+  const rows = make([]),
+    team = group(rows, 'Team'),
+    design = group(rows, 'Design');
+  assert.match(team, /^group\/[a-f0-9]{24}$/);
+  assert.equal(group(make(['web', 'icons']), 'Team'), team);
+  assert.deepEqual(parents(rows), {
+    ui: design,
+    icons: design,
+    web: team,
+    again: team,
+    lone: null,
+    [team]: null,
+    [design]: team,
+  });
+  assert.equal(rows.find((r) => r.ids[0] === 'ui').ids[1], 'newUi');
+  assert(!JSON.stringify(rows).includes('/work'));
+});
+
+test('registered folders keep their own row and conversations without a duplicate heading', () => {
+  const rows = workspaceLayout(
+    {
+      root: project('/code'),
+      second: project('/code'),
+      media: project('/code/media'),
+      one: project('/code/media/a'),
+      two: project('/code/media/b'),
+      other: project('/code/other'),
+    },
+    ['second'],
+    {},
+    '/home/demo',
+    'darwin',
+  );
+  assert.deepEqual(parents(rows), {
+    root: null,
+    second: null,
+    media: 'second',
+    one: 'media',
+    two: 'media',
+    other: 'second',
+  });
+});
+
+test('multi-root projects use only a shared ancestor and never become false parents', () => {
+  const rows = workspaceLayout(
+    {
+      parent: project('/work'),
+      mixed: project('/work/a', '/other/b'),
+      shared: project('/work/Team/a', '/work/Team/b'),
+      nested: project('/work/Team/a/c'),
+      ancestor: project('/work/Team', '/work/Team/b'),
+      sibling: project('/work/Team/b'),
+      invalid: project('/work/a', 'relative'),
+    },
+    [],
+    {},
+    '/home/demo',
+    'linux',
+  );
+  const id = group(rows, 'Team');
+  assert.deepEqual(parents(rows), {
+    parent: null,
+    mixed: null,
+    shared: id,
+    nested: id,
+    ancestor: id,
+    sibling: id,
+    invalid: null,
+    [id]: 'parent',
+  });
+});
+
+test('home, generic containers, hidden directories and volume roots are not headings', () => {
+  const rows = workspaceLayout(
+    Object.fromEntries(
+      [
+        '/home/demo/Desktop/a',
+        '/home/demo/Desktop/b',
+        '/home/demo/Documents/c',
+        '/home/demo/Documents/d',
+        '/home/demo/.cache/Team/a',
+        '/home/demo/.cache/Team/b',
+        '/home/other',
+        '/elsewhere',
+      ].map((dir, i) => ['p' + i, project(dir)]),
+    ),
+    [],
+    {},
+    '/home/demo',
+    'darwin',
+  );
+  assert(!rows.some((r) => r.title || r.parent));
+});
+
+test('Windows paths preserve label case and isolate drives and UNC shares', () => {
+  const rows = workspaceLayout(
+    {
+      a: project('D:/MyTeam/a'),
+      b: project('d:/myteam/b'),
+      c: project('E:/MyTeam/c'),
+      d: project('E:/MyTeam/d'),
+      e: project('//host/shared/Design/one'),
+      f: project('//host/shared/design/two'),
+      g: project('//host/shared/other'),
+      h: project('D:/MyTeam', 'E:/MyTeam'),
+      invalid: project('D:relative'),
+      remote: project('ssh://server/path'),
+    },
+    [],
+    {},
+    'C:/Users/demo',
+    'win32',
+  );
+  const r = parents(rows);
+  assert.equal(r.a, r.b);
+  assert.equal(r.c, r.d);
+  assert.notEqual(r.a, r.c);
+  assert.equal(r.e, r.f);
+  assert.deepEqual(
+    rows
+      .filter((row) => row.title)
+      .map((row) => row.title)
+      .sort(),
+    ['Design', 'MyTeam', 'MyTeam'],
+  );
+  assert.deepEqual([r.g, r.h, r.invalid, r.remote], [null, null, null, null]);
+  assert(!JSON.stringify(rows).toLowerCase().includes('host'));
+});
+
+test(
+  'one local symlink hop, no directory walk or out-of-home target',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const home = fixture(t);
+    const real = path.join(home, 'Team');
+    fs.symlinkSync('Team/Icons', path.join(home, 'Icons'));
+    fs.symlinkSync('Icons', path.join(home, 'Alias'));
+    fs.symlinkSync('/external/child', path.join(home, 'Outside'));
+    const rows = workspaceLayout(
+      {
+        design: project(real),
+        icons: project(path.join(home, 'Icons')),
+        alias: project(path.join(home, 'Alias')),
+        pinned: project(path.join(home, 'Icons'), path.join(real, 'Icons')),
+        outside: project(path.join(home, 'Outside')),
+        external: project('/external'),
+      },
+      [],
+      {},
+      home,
+    );
+    assert.deepEqual(parents(rows), {
+      design: null,
+      icons: 'design',
+      alias: null,
+      pinned: 'design',
+      outside: null,
+      external: null,
+    });
+  },
+);
+
+test('native-only folders, mixed indexes and legacy aliases do not double count', (t) => {
+  const home = fixture(t);
+  const parent = path.join(home, 'Work');
+  const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+  db.exec(
+    'CREATE TABLE projects(id TEXT, position INTEGER); CREATE TABLE project_roots(project_id TEXT, position INTEGER, path TEXT)',
+  );
+  for (const [i, id] of ['root', 'A', 'B'].entries()) {
+    db.prepare('INSERT INTO projects VALUES(?,?)').run(id, i);
+    db.prepare('INSERT INTO project_roots VALUES(?,0,?)').run(
+      id,
+      i ? path.join(parent, id) : parent,
+    );
+  }
+  db.close();
+  const native = readLayout(home);
+  assert.deepEqual(parents(native), { root: null, A: 'root', B: 'root' });
+  assert.equal(native.find((r) => r.ids[0] === 'root').fallbackTitle, 'Work');
+  const global = new DatabaseSync(path.join(home, '.codex-global-state.sqlite'));
+  global.exec('CREATE TABLE settings(scope TEXT,key TEXT,value TEXT)');
+  const put = global.prepare("INSERT INTO settings VALUES ('global',?,?)");
+  put.run(
+    'local-projects',
+    JSON.stringify({
+      oldA: project(path.join(parent, 'A')),
+      B: project(path.join(parent, 'Stale')),
+      C: project(path.join(parent, 'C')),
+    }),
+  );
+  put.run(
+    'app-server-project-id-by-legacy-project-id-by-host',
+    JSON.stringify({ ['local:' + home]: { oldA: 'A' } }),
+  );
+  put.run('project-order', 'bad optional JSON');
+  global.close();
+  const both = readLayout(home);
+  assert.deepEqual(parents(both), { root: null, oldA: 'root', B: 'root', C: 'root' });
+  assert.deepEqual(both.find((r) => r.ids[0] === 'oldA').ids, ['oldA', 'A']);
+  assert(!JSON.stringify(both).includes(home));
+});

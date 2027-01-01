@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
-import { hierarchy, normalizeRoot } from './hierarchy.js';
+import { normalizeRoot } from './hierarchy.js';
+import { workspaceLayout } from './workspace.js';
 
 const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const sql = `SELECT key, value FROM settings
@@ -9,19 +10,29 @@ const sql = `SELECT key, value FROM settings
     'local-projects', 'project-order', 'app-server-project-id-by-legacy-project-id-by-host'
   )`;
 
-export function readLayout(home) {
-  const db = new DatabaseSync(path.join(home, '.codex-global-state.sqlite'), {
+function query(home, file, statement) {
+  const db = new DatabaseSync(path.join(home, file), {
     readOnly: true,
     allowExtension: false,
   });
-  let rows;
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=150');
-    rows = db.prepare(sql).all();
+    return db.prepare(statement).all();
   } finally {
     db.close();
   }
-  const settings = new Map(rows.map((r) => [r.key, JSON.parse(r.value)]));
+}
+
+function legacyIndex(home) {
+  const rows = query(home, '.codex-global-state.sqlite', sql);
+  const settings = new Map();
+  for (const { key, value } of rows) {
+    try {
+      settings.set(key, JSON.parse(value));
+    } catch {
+      /* An invalid optional setting is ignored. */
+    }
+  }
   const projects = settings.get('local-projects');
   if (!isMap(projects)) throw Error('Project index is unavailable');
   const hosts = settings.get('app-server-project-id-by-legacy-project-id-by-host');
@@ -30,7 +41,59 @@ export function readLayout(home) {
   const match = Object.entries(isMap(hosts) ? hosts : {}).find(
     ([k]) => k.startsWith('local:') && normalizeRoot(k.slice(6)) === root,
   );
-  return hierarchy(projects, Array.isArray(order) ? order : [], isMap(match?.[1]) ? match[1] : {});
+  const ids = Array.isArray(order) ? order : [];
+  const aliases = isMap(match?.[1]) ? match[1] : {};
+  return { projects, ids, aliases };
+}
+
+// Some builds publish new projects here before updating the desktop settings.
+// Select only project IDs and root paths. No thread tables or message columns.
+function nativeIndex(home) {
+  const rows = query(
+    home,
+    'state_5.sqlite',
+    `SELECT p.id, r.path FROM projects p
+    JOIN project_roots r ON p.id = r.project_id ORDER BY p.position, r.position`,
+  );
+  const projects = new Map();
+  for (const { id, path } of rows) {
+    if (!projects.has(id)) projects.set(id, { rootPaths: [] });
+    projects.get(id).rootPaths.push(path);
+  }
+  return projects;
+}
+
+export function readLayout(home) {
+  let legacy, native;
+  try {
+    legacy = legacyIndex(home);
+  } catch (error) {
+    if (error.errcode === 5 || error.errcode === 6) throw error;
+  }
+  try {
+    native = nativeIndex(home);
+  } catch (error) {
+    if (error.errcode === 5 || error.errcode === 6) throw error;
+  }
+  if (!legacy && !native) throw Error('Project index is unavailable');
+  const { projects, ids, aliases } = legacy || {
+    projects: Object.create(null),
+    ids: [],
+    aliases: {},
+  };
+  // Reuse known ID aliases instead of displaying a migration twice. Different
+  // projects pointing to the same path remain separate.
+  const mapped = new Map();
+  for (const [id, target] of Object.entries(aliases)) {
+    if (Object.hasOwn(projects, id) && !mapped.has(target)) mapped.set(target, id);
+  }
+  const ordered = new Set(ids);
+  for (const [id, project] of native || []) {
+    const key = Object.hasOwn(projects, id) ? id : mapped.get(id) || id;
+    Object.defineProperty(projects, key, { value: project, enumerable: true, configurable: true });
+    ordered.add(key);
+  }
+  return workspaceLayout(projects, [...ordered], aliases, os.homedir());
 }
 
 export function activate({ rpc, signal }) {

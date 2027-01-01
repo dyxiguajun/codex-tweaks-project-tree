@@ -1,4 +1,5 @@
 import './style.css';
+import { settingsPage } from './settings.js';
 import { createReorder } from './reorder.js';
 
 const CONTAINER = 'div[data-sidebar-project-container-id^="project:"]';
@@ -118,7 +119,12 @@ function arrange(rows, parents, mark, rank, reorder) {
     return n;
   });
   if (new Set(slots).size !== rows.size) return;
-  if ([...rows.keys()].every((id, i) => ordered[i] === id)) return { children, ordered };
+  const slotsById = new Map([...rows.keys()].map((id, i) => [id, slots[i]]));
+  if (
+    ![...rows.values()].some((r) => r.virtual) &&
+    [...rows.keys()].every((id, i) => ordered[i] === id)
+  )
+    return { children, ordered, slotsById };
   const display = getComputedStyle(parent).display;
   if (
     (display === 'block' || parent.hasAttribute(PREFIX + 'layout')) &&
@@ -126,15 +132,15 @@ function arrange(rows, parents, mark, rank, reorder) {
   )
     mark(parent, PREFIX + 'layout', 'stack');
   else if (!display.includes('flex') && !display.includes('grid')) return;
+  mark(parent, PREFIX + 'flow', display.includes('grid') ? 'grid' : 'flex');
   const seq = Array.from(parent.children),
     slotSet = new Set(slots),
     indices = seq.map((n, i) => (slotSet.has(n) ? i : -1)).filter((i) => i >= 0);
-  const byId = new Map([...rows.keys()].map((id, i) => [id, slots[i]]));
-  ordered.forEach((id, i) => rank(byId.get(id), indices[i]));
+  ordered.forEach((id, i) => rank(slotsById.get(id), indices[i]));
   seq.forEach((n, i) => {
     if (!slotSet.has(n)) rank(n, i);
   });
-  return { children, ordered };
+  return { children, ordered, slotsById };
 }
 
 function state(row) {
@@ -173,7 +179,134 @@ function collect(refs) {
   return roots;
 }
 
-function mount(root, records) {
+// A virtual folder is only a disclosure button. Native project rows and all
+// conversation controls stay under React's own wrappers, including on refresh.
+function folderControls(records, registry, refresh) {
+  const labels = new Map(
+    records
+      .filter((r) => r.fallbackTitle || (r.title && r.ids?.[0]?.startsWith('group/')))
+      .map((r) => [r.ids[0], r.fallbackTitle || r.title]),
+  );
+  const storage = 'ct-project-tree:folders:1';
+  const buttons = new Map();
+  let closed = new Set();
+  function load() {
+    try {
+      const value = JSON.parse(localStorage.getItem(storage) || '[]');
+      if (Array.isArray(value)) closed = new Set(value.filter((k) => labels.has(k)));
+    } catch {}
+  }
+  load();
+  function sync(e) {
+    if (e.key !== storage && e.key !== null) return;
+    load();
+    refresh();
+  }
+  window.addEventListener('storage', sync);
+  function toggle(id) {
+    if (closed.has(id)) closed.delete(id);
+    else closed.add(id);
+    try {
+      localStorage.setItem(storage, JSON.stringify([...closed]));
+    } catch {}
+    refresh();
+  }
+  function control(list, id, count, firstSlot) {
+    if (!buttons.has(list)) buttons.set(list, new Map());
+    const map = buttons.get(list);
+    let button = map.get(id);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('data-ct-pt-group', id);
+      const name = document.createElement('span'),
+        badge = document.createElement('span');
+      name.textContent = labels.get(id);
+      badge.setAttribute('aria-hidden', 'true');
+      button.append(name, badge);
+      button.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggle(id);
+      });
+      button.addEventListener('keydown', (e) => {
+        if (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          if ((e.key === 'ArrowLeft') !== closed.has(id)) toggle(id);
+        }
+      });
+      map.set(id, button);
+    }
+    const expanded = String(!closed.has(id));
+    if (button.getAttribute('aria-expanded') !== expanded)
+      button.setAttribute('aria-expanded', expanded);
+    if (button.lastElementChild.textContent !== String(count))
+      button.lastElementChild.textContent = String(count);
+    // Reserve the project's visual slots before adjacent "show more" or
+    // remote rows. Never move a host-owned element.
+    if (button.parentElement !== list) list.insertBefore(button, firstSlot);
+    return { header: button, container: button, closed: closed.has(id), virtual: true };
+  }
+  function insert(rows, used) {
+    if (!labels.size || !rows.size) return rows;
+    const all = [...rows.values()].map((r) => r.container);
+    let list = all[0].closest('[data-sidebar-archive-list]') || all[0].parentElement;
+    while (list && !all.every((el) => list.contains(el))) list = list.parentElement;
+    if (!list || list.matches(NAV) || !list.closest(NAV)) return rows;
+    const slots = new Set(
+      all.map((el) => {
+        while (el.parentElement && el.parentElement !== list) el = el.parentElement;
+        return el;
+      }),
+    );
+    const display = getComputedStyle(list).display;
+    if (slots.size !== rows.size || !(display.includes('flex') || display.includes('grid')))
+      return rows;
+    const counts = new Map(),
+      chains = new Map();
+    for (const id of rows.keys()) {
+      const ancestors = [];
+      for (let p = registry.get(id); p; p = registry.get(p)) {
+        if (rows.has(p) || !labels.has(p)) continue;
+        counts.set(p, (counts.get(p) || 0) + 1);
+        ancestors.unshift(p);
+      }
+      chains.set(id, ancestors);
+    }
+    const result = new Map();
+    for (const [id, row] of rows) {
+      for (const p of chains.get(id)) {
+        if (result.has(p)) continue;
+        const folder = control(list, p, counts.get(p), slots.values().next().value);
+        used.add(folder.header);
+        result.set(p, folder);
+      }
+      result.set(id, row);
+    }
+    return result;
+  }
+  function prune(used) {
+    for (const [parent, map] of buttons) {
+      for (const [id, el] of map)
+        if (!used.has(el)) {
+          el.remove();
+          map.delete(id);
+        }
+      if (!map.size) buttons.delete(parent);
+    }
+  }
+  return {
+    insert,
+    prune,
+    dispose() {
+      window.removeEventListener('storage', sync);
+      prune(new Set());
+    },
+  };
+}
+
+function mount(root, records, settings) {
   const { refs, parents: registry } = links(records);
   const ranked = new Map();
   function clearRank(node, old) {
@@ -193,7 +326,9 @@ function mount(root, records) {
       dirty = 2;
       paint();
     },
+    flushStructure,
   );
+  const controls = folderControls(settings.automatic ? records : [], registry, () => queue(2));
   function updateSelection() {
     for (const { rows } of views) {
       const selected = selectedHeader(rows);
@@ -238,7 +373,11 @@ function mount(root, records) {
     }
     const lists = collect(refs);
     views = [];
-    for (const [nav, rows] of lists) {
+    const usedButtons = new Set(),
+      matched = new Set(),
+      indented = new Set();
+    for (const [nav, nativeRows] of lists) {
+      const rows = controls.insert(nativeRows, usedButtons);
       const parents = visibleParents(rows, registry);
       const arrangement = arrange(rows, parents, mark, rank, reorder);
       views.push({ nav, rows, parents, ...arrangement });
@@ -253,19 +392,31 @@ function mount(root, records) {
           depth++;
           ancestor = parents.get(ancestor);
         }
+        if (nativeRows.has(id) && refs.has(id)) {
+          matched.add(id);
+          if (depth) indented.add(id);
+        }
         if (closed !== null)
           mark(header, MARK, closed ? 'closed' : selected === header ? 'selected' : 'open');
         if (depth) mark(container, INDENT, String(Math.min(depth, 5)));
-        if (hidden) mark(container, HIDDEN, '');
+        if (hidden) {
+          mark(container, HIDDEN, '');
+          const slot = arrangement?.slotsById.get(id);
+          if (slot && slot !== container && slot.querySelectorAll(CONTAINER).length === 1)
+            mark(slot, HIDDEN, '');
+        }
         const icon = header.querySelector('span[data-sidebar-project-drop-zone="project-icon"]');
         if (icon && closed !== null) mark(icon, FOLDER, '');
       }
     }
+    controls.prune(usedButtons);
+    settings.view(matched.size, indented.size);
     for (const [node, attrs] of applied) {
       for (const name of attrs.keys()) if (!next.get(node)?.has(name)) node.removeAttribute(name);
     }
     for (const [node, old] of ranked) if (!needed.has(node)) clearRank(node, old);
     applied = next;
+    reorder.reconcile();
     root.dataset.projectTreeOrdered = String(ranked.size);
     // Do not force layout after each attribute write. One read pass after
     // structural changes is sufficient; selection and title edits need none.
@@ -297,7 +448,7 @@ function mount(root, records) {
   function subtree(node, sel) {
     return node.nodeType === 1 && (node.matches(sel) || node.querySelector(sel));
   }
-  const observer = new MutationObserver((records) => {
+  function observeChanges(records) {
     for (const m of records) {
       const el = m.target;
       const sidebar =
@@ -323,14 +474,27 @@ function mount(root, records) {
             }
             continue;
           }
-          if (subtree(n, structural)) {
+          if (
+            (nodes === m.removedNodes && n.hasAttribute('data-ct-pt-group')) ||
+            subtree(n, structural)
+          ) {
             queue(2);
             return;
           }
           if (subtree(n, ACTIVE_ROW)) queue(1);
         }
     }
-  });
+  }
+  const observer = new MutationObserver(observeChanges);
+  // A pointer-up or keyboard event can arrive after a host update but before
+  // either the mutation callback or the next animation frame. Validate against
+  // the latest structure only at these commit points, never on every move.
+  function flushStructure() {
+    observeChanges(observer.takeRecords());
+    if (dirty !== 2) return;
+    if (frame) cancelAnimationFrame(frame);
+    paint();
+  }
   observer.observe(document.documentElement, {
     subtree: true,
     childList: true,
@@ -342,6 +506,7 @@ function mount(root, records) {
     active = false;
     reorder.dispose();
     observer.disconnect();
+    controls.dispose();
     if (frame) cancelAnimationFrame(frame);
     if (measureFrame) cancelAnimationFrame(measureFrame);
     views = [];
@@ -356,26 +521,36 @@ function mount(root, records) {
   return dispose;
 }
 
-export function activate({ root, node, onCleanup }) {
+export function activate({ root, node, ui, onCleanup }) {
   if (!node?.invoke) throw Error('Project Tree needs the Codex Tweaks Node permission.');
   let disposed = false,
     pending = false,
     timer,
     unmount,
-    previous;
+    previous,
+    snapshot;
+  function redraw() {
+    if (disposed || !snapshot) return;
+    unmount?.();
+    unmount = mount(root, snapshot, settings);
+  }
+  const settings = settingsPage(ui, redraw);
   async function refresh() {
     if (disposed || pending || document.hidden) return;
     clearTimeout(timer);
     pending = true;
     try {
       const records = await node.invoke('layout', null);
-      if (disposed || !Array.isArray(records)) return;
+      if (disposed) return;
+      if (!Array.isArray(records)) return settings.index(null);
+      settings.index(records.filter((r) => !r.title).length);
       const fingerprint = JSON.stringify(records);
       if (fingerprint === previous) return;
-      unmount?.();
-      unmount = mount(root, records);
+      snapshot = records;
+      redraw();
       previous = fingerprint;
     } catch {
+      if (!disposed) settings.index(null);
       // The host may be restarting. Retry without exposing database errors.
     } finally {
       pending = false;
@@ -392,6 +567,7 @@ export function activate({ root, node, onCleanup }) {
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', visibility);
     unmount?.();
+    settings.dispose();
   });
   return refresh();
 }

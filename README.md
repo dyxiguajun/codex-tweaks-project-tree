@@ -1,62 +1,60 @@
 # Codex Project Tree · 嵌套项目树
 
-让 Codex 侧栏按本机文件夹层级显示已有项目。折叠父项目时，一起收起它下面的子项目和聊天。
+让 Codex 侧栏按目录整理本地项目。即使只添加了 `Workspace/Website` 和 `Workspace/Mobile`，也可以直接折叠整个 `Workspace`。
 
-[English](docs/README.en.md) · [下载 ZIP](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases/latest/download/ct-project-tree.zip) · [版本记录](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases)
+**[下载最新版 ZIP](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases/latest/download/ct-project-tree.zip)** · [版本与校验文件](https://github.com/dyxiguajun/codex-tweaks-project-tree/releases) · [English](docs/README.en.md)
 
-<img src="docs/preview.png" alt="示例侧栏中，Studio 包含 Design Kit、Website 和 Mobile。拖动 Mobile 时，蓝线标出它将放在 Design Kit 之前。" width="300">
+<img src="docs/preview.png" alt="Workspace 下有六个项目，Apps 分组包含 Website 和 Mobile，蓝色文件夹指示当前会话所属项目。" width="318">
 
-截图来自用虚构项目搭建的测试侧栏，使用发布包的渲染代码。
-
-## 使用效果
-
-- **自动嵌套**　例如已添加 `Studio` 和 `Studio/App/Icons`，`Icons` 会显示在 `Studio` 下。以后再添加 `Studio/App`，`Icons` 会自动归到 `App` 下。
-- **简约文件夹**　白色图标区分开合，当前会话所属的展开项目显示蓝色。每级缩进 18 像素，最多显示五级缩进。
-- **同级排序**　拖动项目名时，蓝线和浮动文字标出落点。父项目带着下级一起移动。按 Esc 或移出列表后松开可取消。
-- **保留原有操作**　点击项目名可折叠或展开。聊天拖动、菜单和新建聊天仍由客户端处理。
+上图是用插件实际渲染的示例侧栏，项目和会话均为虚构。
 
 ## 安装
 
-这是非官方的 [Codex Tweaks](https://github.com/codex-tweaks/codex-tweaks) API v3 功能包。需要 Node.js 22.13 或更高版本，带有 `node:sqlite`、npm 和 npx。不需要 Cockpit Tools、管理员启动器或单独的后台服务。
+需要 [Codex Tweaks](https://github.com/codex-tweaks/codex-tweaks) API v3，以及带有 `node:sqlite`、npm、npx 的 Node.js 22.13 或更高版本。这是第三方功能包，不依赖额外的启动器或后台服务。
 
-1. 在 Codex Tweaks 的「功能包」页选择「从 Git 安装」，填写下方仓库地址，选择最新语义版本标签。也可以下载上面的 ZIP，在「本地安装」中直接选择压缩包。
+1. 在 Codex Tweaks 的「功能包」中选择「本地安装」，选中下载的 `ct-project-tree.zip`。希望以后从 Git 更新，可以改用「从 Git 安装」，填写以下地址并选择最新稳定版本标签。
 
    ```text
    https://github.com/dyxiguajun/codex-tweaks-project-tree.git
    ```
 
-2. 找到 `ct-project-tree`，按提示编译。查看源码和权限说明，确认信任后，再授权当前版本的 Node 部分并启用。
-3. 通过 Codex Tweaks 连接 Codex，将侧栏设为按项目分组。若部分项目尚未显示，点击「显示更多」。不要同时启用另一套项目树。
+2. 找到 `ct-project-tree`，按提示编译。检查源码与权限，信任后为本次构建授权 Node 并启用。不要同时启用另一套项目树。
+3. 通过 Tweaks 连接 Codex，侧栏选择按项目分组。展开「显示更多」，找到两个有共同父目录的本地项目。默认启用自动分组，无需配置路径。
 
-停用时，插件会移除样式、排序标记和事件监听，恢复原侧栏。升级或重新启用后，宿主可能再次要求授权。
+**想直接在父目录新建对话？** 带数字的分组只负责展开和折叠。把父目录本身添加为 Codex 本地项目后，插件会优先使用它的原生项目行，保留新建聊天按钮和已有会话。插件不会导入、移动或删除对话，也不会在磁盘上移动项目。
 
-## 交互
+## 使用
 
 | 操作 | 效果 |
 | --- | --- |
-| 拖动项目标题 | 按可见位置调整同级顺序，靠近边缘可自动滚动 |
-| Esc | 取消本次拖动 |
-| Alt + Shift + ↑ / ↓ | 上移或下移已聚焦的项目 |
-| Alt + Shift + Home | 恢复当前同级的默认顺序 |
+| 点击分组，或聚焦后按 Enter、空格、←、→ | 折叠或展开，数字表示该分组下侧栏已加载的项目数 |
+| 拖动真实项目标题 | 在同级调整顺序，子项目随父项目移动，靠近边缘可滚动 |
+| 按 Esc 或在列表外松开 | 取消拖动，慢松手也不会误点项目 |
+| 聚焦项目后按 Alt / Option + Shift + ↑ 或 ↓ | 上移或下移同级项目 |
+| Alt / Option + Shift + Home | 恢复当前同级的默认顺序 |
 
-排序仅影响当前客户端的显示，不移动磁盘文件、不修改项目或聊天归属。显示顺序按父项目保存，停用后保留。
+打开 **设置 → Project Tree** 可关闭自动分组，仅保留真实项目层级，也能看到索引项目数和侧栏匹配情况。宿主未提供设置扩展时，默认分组仍可使用。停用插件会清理标记、样式和监听器，恢复原生侧栏，保留本机排序偏好。
+
+## 为什么还是平铺的？
+
+- **没有匹配项目**　确认 Tweaks 已连接正确的 Codex 实例，当前构建已获 Node 授权，双方使用相同的 `CODEX_HOME`。切回项目视图并展开更多项目。窗口可见时约每四秒刷新一次，索引忙时会重试。
+- **只有一个目录分支**　自动分组从至少两个不同子分支推断共同目录，省略冗长的单分支路径。盘符根、共享根、主目录及其上级、主目录下的 Desktop、Documents、Downloads 和隐藏路径不会自动生成分组。已登记的真实父项目仍可嵌套。
+- **看不到某个项目或对话**　只处理 Codex 已加载的本地项目。远程项目保持原样。同路径不同 ID 的项目各自保留，多根项目只按共同路径归组。客户端过滤、分页或隐藏的对话需在 Codex 中查找。缩进最多显示五级。
+
+## 升级与回退
+
+Git 安装可在 Tweaks 中更新到最新稳定标签，回退时选之前的标签。手动安装先保留旧 ZIP 和本地修改。若 Tweaks 提示同名包已存在，先停用并备份该功能包，再从功能包管理页移除旧副本、安装需要的 ZIP。每次换版本后按提示重新编译和授权。也可以仅关闭自动分组。
 
 ## 权限与隐私
 
-**Node 授权具有当前用户的完整本地执行权限。** 宿主没有把这项权限限制为只读。建议在授权前检查 [Node 入口](src/node.js) 和 [目录匹配代码](src/hierarchy.js)。
+**Node 授权允许以当前用户身份执行本地代码。** 下列只读范围是本包的实现约定，宿主授予的权限本身更广。建议先检查 [Node 入口](src/node.js)、[目录计算](src/workspace.js) 和 [渲染入口](src/index.js)。
 
-- Node 部分通过只读 SQLite 连接，查询 `$CODEX_HOME/.codex-global-state.sqlite` 的三项设置，分别为本地项目、项目顺序和项目 ID 映射。未设置绝对路径 `CODEX_HOME` 时使用 `~/.codex`。只向侧栏返回项目 ID、别名和父子关系。
-- 渲染部分读取项目标题、开合状态和会话选中标记。拖动后的 ID 顺序保存在本机 `localStorage` 的 `ct-project-tree:order:1` 中。
-- 运行时不联网，不请求模型，不读取 API 密钥、聊天正文或项目目录中的文件。没有第三方 npm 运行依赖。宿主下载安装和编译工具时可能需要网络。
+- 在绝对路径 `CODEX_HOME` 或默认的 `~/.codex` 中，只读查询 `.codex-global-state.sqlite` 的项目、顺序、ID 映射，以及 `state_5.sqlite` 的 `projects`、`project_roots` 项目字段。支持只有一种索引的客户端。macOS 和 Linux 上还检查主目录内已登记根路径最后一段的单层符号链接，仅使用仍在主目录内的目标。
+- 向侧栏返回项目 ID、别名、层级及分组短名称。渲染端使用项目标题、开合和选中标记。排序、折叠和分组开关保存在当前客户端 `localStorage` 的 `ct-project-tree:` 键下。
+- 运行时不联网，不请求模型，不遍历目录，不查询会话表、聊天正文或 API 密钥。无第三方 npm 运行依赖。宿主下载安装和编译工具时可能需要网络。
 
-## 兼容性与限制
+## 兼容性与开发
 
-在 Windows 上用 Codex Tweaks 3.5.13、Node.js 26 验证了编译、数据库读取和独立测试侧栏。macOS 尚未实机验证。不同版本的客户端可能改变侧栏结构和项目数据库格式。
+面向 Codex Tweaks API v3。在 macOS 上用独立 Chrome 侧栏验证交互，测试覆盖 Windows 盘符、大小写和 UNC 路径。模拟侧栏及跨平台自动测试不能替代各版本桌面客户端验收。旧版渲染器可能按原生顺序移动 Tab 焦点。
 
-- 只组织已经注册的本地项目。不会扫描硬盘导入目录。多根项目保持独立，远程项目不参与嵌套。同名或同路径项目不会自动合并。
-- 只比较规范化后的路径，不解析符号链接。当父项目被过滤掉时，子项目暂时挂到最近的可见上级。
-- 侧栏可见时约每四秒重新读取一次索引。暂时读不到索引时保留上一次结果。若一直没有层级，请检查 Node 版本、宿主授权以及 Codex Tweaks 与 Codex 是否使用同一个配置目录。
-
-## 开发与许可
-
-运行 `node --test` 验证路径匹配和 SQLite 读取。用 Codex Tweaks 的本地安装功能选择仓库根目录即可编译。详见 [MIT 许可证](LICENSE)。
+源码测试和打包步骤见 [回归检查](https://github.com/dyxiguajun/codex-tweaks-project-tree/tree/main/checks)。采用 [MIT 许可证](LICENSE)。

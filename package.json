@@ -1,7 +1,7 @@
 {
   "name": "ct-project-tree",
-  "version": "1.0.0",
-  "description": "按目录自动嵌套 Codex 侧栏项目，支持折叠、同级拖动排序和选中高亮。Nested local projects with sibling reordering.",
+  "version": "1.2.0",
+  "description": "按本地目录自动分组 Codex 项目，支持折叠、同级排序和选中高亮。Automatic project folders and sibling sorting.",
   "type": "module",
   "author": "dyxiguajun",
   "license": "MIT",
@@ -31,10 +31,25 @@
     },
     "permissions": {
       "node": {
-        "reason": "以只读模式查询本机 Codex 项目索引中的项目、顺序和 ID 映射，在本地按目录计算层级，仅将项目 ID 关系传给侧栏。不读取聊天记录或 API 密钥，不联网。"
+        "reason": "只读查询本机 Codex 项目索引。macOS 和 Linux 上也检查用户主目录内已登记项目根的单层符号链接。向侧栏返回项目 ID、层级和分组名。不扫描目录、不读聊天或密钥、不联网。"
       }
     },
     "priority": 20,
-    "packageDependencies": {}
+    "packageDependencies": {},
+    "ui": {
+      "settingsSections": {
+        "apiVersion": 1,
+        "required": false,
+        "items": [
+          {
+            "id": "project-tree",
+            "title": "Project Tree",
+            "group": "personal",
+            "icon": "personalization",
+            "after": "personalization"
+          }
+        ]
+      }
+    }
   }
 }
