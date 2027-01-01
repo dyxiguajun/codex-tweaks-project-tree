@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 // Run the browser modules in an isolated synthetic DOM. No client, network,
 // credentials, real project paths or production localStorage are involved.
-const code = ['reorder.js', 'index.js', 'settings.js'].map((name) =>
+const code = ['reorder.js', 'index.js', 'settings.js', 'view.js'].map((name) =>
   readFileSync(new URL('../src/' + name, import.meta.url), 'utf8')
     .replace(/^import .*;$/gm, '')
     .replace(/^export function /gm, 'function '),
@@ -86,7 +86,7 @@ async function setup(t, grouped = false, options = {}) {
   const activate = compiled
     ? w.eval(`(()=>{const module={exports:{}};\n${compiled}\nreturn module.exports.activate})()`)
     : w.eval(
-        `(()=>{const createReorder=(()=>{\n${code[0]}\nreturn createReorder})();\n${code[2]}\n${code[1]}\nreturn activate})()`,
+        `(()=>{const createReorder=(()=>{\n${code[0]}\nreturn createReorder})();\n${code[2]}\n${code[3]}\n${code[1]}\nreturn activate})()`,
       );
   let stop;
   await activate({
@@ -647,4 +647,77 @@ test('文件夹图标与独立新建按钮可同时使用，失败可重试，�
   stop();
   add.click();
   assert.equal(calls.length, 2);
+});
+
+test('真实目录合并会话入口，保留来源权限和新任务，折叠与卸载可逆', async (t) => {
+  const opened = [];
+  const data = [
+    { ids: ['P'], parent: null },
+    {
+      ids: ['A'],
+      parent: 'P',
+      folderName: 'Archive',
+      shortcuts: [{ id: 't-B', from: 'B', title: 'Older chat' }],
+    },
+    { ids: ['B'], parent: 'P', mergedInto: 'A' },
+    { ids: ['C'], parent: 'P' },
+    { ids: ['Q'], parent: null },
+  ];
+  const { q, box, header, tick, doc, stop } = await setup(t, false, {
+    invoke: async (k, id) => {
+      if (k === 'layout') return data;
+      opened.push([k, id]);
+      return true;
+    },
+  });
+  assert.equal(q('#A [data-ct-filed-name]').getAttribute('data-ct-filed-name'), 'Archive');
+  assert.equal(q('#A [data-ct-filed-chat]').textContent, 'Older chat');
+  assert(box('B').hasAttribute(prefix + 'hidden'));
+  q('#A [data-ct-filed-chat]').click();
+  await tick();
+  assert.deepEqual(opened, [['openChat', 't-B']]);
+  header('A').setAttribute('data-app-action-sidebar-project-collapsed', 'true');
+  await tick();
+  assert(!q('[data-ct-filed-chat]'));
+  assert(box('B').hasAttribute(prefix + 'hidden'));
+  header('A').setAttribute('data-app-action-sidebar-project-collapsed', 'false');
+  const extra = doc.createElement('span');
+  extra.setAttribute('data-app-action-sidebar-thread-id', 'outside');
+  box('B').append(extra);
+  await tick();
+  assert(!box('B').hasAttribute(prefix + 'hidden'));
+  assert(!extra.hasAttribute(prefix + 'hidden'));
+  assert.equal(doc.querySelectorAll('[data-ct-filed-chat]').length, 1);
+  stop();
+  assert(!q('[data-ct-filed]'));
+  assert(!q('[data-ct-filed-name]'));
+  assert(!q('#B [' + prefix + 'hidden]'));
+});
+test('目标被过滤时保留原生入口，显示更多和重挂载不重复', async (t) => {
+  const data = [
+    { ids: ['P'] },
+    {
+      ids: ['A'],
+      parent: 'P',
+      shortcuts: Array.from({ length: 8 }, (_, i) => ({
+        id: i ? 'other-' + i : 't-B',
+        from: 'B',
+        title: 'Chat ' + i,
+      })),
+    },
+    { ids: ['B'], mergedInto: 'A' },
+  ];
+  const { q, doc, box, tick, list } = await setup(t, false, { invoke: async () => data });
+  assert.equal(doc.querySelectorAll('[data-ct-filed-chat]').length, 5);
+  q('[data-ct-filed-more]').click();
+  await tick();
+  assert.equal(doc.querySelectorAll('[data-ct-filed-chat]').length, 8);
+  const el = box('A');
+  el.remove();
+  await tick();
+  assert(!box('B').hasAttribute(prefix + 'hidden'));
+  assert(!q('#B [' + prefix + 'hidden]'));
+  list.append(el);
+  await tick();
+  assert.equal(doc.querySelectorAll('[data-ct-filed]').length, 1);
 });

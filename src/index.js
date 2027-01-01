@@ -1,4 +1,5 @@
 import './style.css';
+import { folderView } from './view.js';
 import { settingsPage } from './settings.js';
 import { createReorder } from './reorder.js';
 
@@ -357,7 +358,11 @@ function folderControls(records, registry, refresh, compose) {
   };
 }
 
-function mount(root, records, settings, compose) {
+function mount(root, records, settings, compose, openChat) {
+  const filing =
+    settings.automatic && records.some((r) => r.mergedInto || r.shortcuts || r.folderName)
+      ? folderView(records, openChat, () => queue(2))
+      : null;
   const { refs, parents: registry } = links(records);
   const ranked = new Map();
   function clearRank(node, old) {
@@ -401,7 +406,7 @@ function mount(root, records, settings, compose) {
     if (!active) return;
     const reason = dirty;
     dirty = 0;
-    if (reason === 1 && views.length) {
+    if (reason === 1 && views.length && !filing) {
       updateSelection();
       return;
     }
@@ -437,7 +442,7 @@ function mount(root, records, settings, compose) {
       const parents = visibleParents(rows, registry);
       const arrangement = arrange(rows, parents, mark, rank, reorder);
       views.push({ nav, rows, parents, ...arrangement });
-      const selected = selectedHeader(rows);
+      const selected = filing?.paint(rows, mark, arrangement, nav) || selectedHeader(rows);
       for (const [id, { header, container, closed }] of rows) {
         let depth = 0,
           hidden = false;
@@ -466,6 +471,7 @@ function mount(root, records, settings, compose) {
       }
     }
     controls.prune(usedButtons);
+    filing?.prune();
     settings.view(matched.size, indented.size);
     for (const [node, attrs] of applied) {
       for (const name of attrs.keys()) if (!next.get(node)?.has(name)) node.removeAttribute(name);
@@ -535,6 +541,11 @@ function mount(root, records, settings, compose) {
               (n.hasAttribute('data-ct-pt-group') ||
                 n.hasAttribute('data-ct-pt-folder-row') ||
                 n.hasAttribute('data-ct-pt-compose'))) ||
+            (filing &&
+              (subtree(n, '[data-app-action-sidebar-thread-id]') ||
+                (nodes === m.removedNodes &&
+                  n.hasAttribute('data-ct-filed') &&
+                  !n.parentElement))) ||
             subtree(n, structural)
           ) {
             queue(2);
@@ -566,6 +577,7 @@ function mount(root, records, settings, compose) {
     reorder.dispose();
     observer.disconnect();
     controls.dispose();
+    filing?.dispose();
     if (frame) cancelAnimationFrame(frame);
     if (measureFrame) cancelAnimationFrame(measureFrame);
     views = [];
@@ -591,11 +603,17 @@ export function activate({ root, node, ui, onCleanup }) {
   function redraw() {
     if (disposed || !snapshot) return;
     unmount?.();
-    unmount = mount(root, snapshot, settings, async (id) => {
-      const ok = await node.invoke('compose', id);
-      if (ok && !disposed) void refresh();
-      return ok === true;
-    });
+    unmount = mount(
+      root,
+      snapshot,
+      settings,
+      async (id) => {
+        const ok = await node.invoke('compose', id);
+        if (ok && !disposed) void refresh();
+        return ok === true;
+      },
+      (id) => node.invoke('openChat', id),
+    );
   }
   const settings = settingsPage(ui, redraw);
   async function refresh() {

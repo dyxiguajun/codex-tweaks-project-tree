@@ -285,3 +285,63 @@ button[data-ct-pt-compose]:disabled {
   background: color-mix(in srgb, currentColor 6%, transparent);
   opacity: 1;
 }
+
+/* Each shortcut is a separate, keyboard accessible link to its original chat. */
+[data-ct-filed] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 1px 0 2px;
+}
+[data-ct-filed] > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  min-height: 31px;
+  padding: 5px 9px 5px 32px;
+  cursor: pointer;
+  text-align: start;
+  min-width: 0;
+}
+[data-ct-filed] > button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+[data-ct-filed-chat]::after {
+  content: '↗';
+  font-size: 12px;
+  opacity: 0.48;
+}
+[data-ct-filed] > button:hover,
+[data-ct-filed] > button[data-current] {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+[data-ct-filed] > button:focus-visible {
+  outline: 2px solid #509dff;
+  outline-offset: -2px;
+}
+[data-ct-filed] > button[data-failed]::after {
+  content: '↻';
+  color: #d97706;
+  opacity: 1;
+}
+[data-ct-filed] > button[data-ct-filed-more] {
+  font-size: 12px;
+  opacity: 0.74;
+}
+[data-ct-filed-name] {
+  font-size: 0 !important;
+}
+[data-ct-filed-name]::after {
+  content: attr(data-ct-filed-name);
+  font-size: 13px;
+}

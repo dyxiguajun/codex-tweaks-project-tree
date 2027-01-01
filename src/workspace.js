@@ -15,7 +15,7 @@ export function workspaceLayout(
   aliases = {},
   home,
   platform = process.platform,
-  { keepFolders = [], auxiliaryRoots = [], targets } = {},
+  { keepFolders = [], auxiliaryRoots = [], targets, registeredOnly = false } = {},
 ) {
   const windows = platform === 'win32';
   const api = windows ? path.win32 : path.posix;
@@ -99,7 +99,7 @@ export function workspaceLayout(
   // generic system containers. Registered projects always win at their path.
   const virtual = new Map(),
     fallback = new Map();
-  for (const [dir, children] of branches) {
+  for (const [dir, children] of registeredOnly ? [] : branches) {
     if ((children.size < 2 && !keep.has(dir)) || dir === api.dirname(dir)) continue;
     if (user && (inside(dir, user) || (api.dirname(dir) === user && broad.has(api.basename(dir)))))
       continue;

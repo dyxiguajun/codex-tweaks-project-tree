@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { normalizeRoot } from './hierarchy.js';
+import { decorate, isID } from './library.js';
 import { workspaceLayout } from './workspace.js';
 
 const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -13,14 +14,14 @@ const sql = `SELECT key, value FROM settings
     'local-projects', 'project-order', 'app-server-project-id-by-legacy-project-id-by-host'
   )`;
 
-function query(home, file, statement) {
+function query(home, file, statement, args = []) {
   const db = new DatabaseSync(path.join(home, file), {
     readOnly: true,
     allowExtension: false,
   });
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=150');
-    return db.prepare(statement).all();
+    return db.prepare(statement).all(...args);
   } finally {
     db.close();
   }
@@ -85,7 +86,7 @@ export function readLayout(home, options) {
     aliases: {},
   };
   // Reuse known ID aliases instead of displaying a migration twice. Different
-  // projects pointing to the same path remain separate.
+  // projects pointing to the same path remain separate unless explicitly filed.
   const mapped = new Map();
   for (const [id, target] of Object.entries(aliases)) {
     if (Object.hasOwn(projects, id) && !mapped.has(target)) mapped.set(target, id);
@@ -96,7 +97,59 @@ export function readLayout(home, options) {
     Object.defineProperty(projects, key, { value: project, enumerable: true, configurable: true });
     ordered.add(key);
   }
-  return workspaceLayout(projects, [...ordered], aliases, os.homedir(), process.platform, options);
+  const library = options?.library;
+  const preferred =
+    library?.version === 1 && Array.isArray(library.folders) ? library.folders.filter(isID) : [];
+  const rows = workspaceLayout(
+    projects,
+    [...preferred, ...ordered],
+    aliases,
+    os.homedir(),
+    process.platform,
+    options,
+  );
+  if (!preferred.length || !Array.isArray(library.chats) || library.chats.length > 500) return rows;
+  const chatIds = library.chats.map((c) => c?.id).filter(isID);
+  if (!chatIds.length) return rows;
+  try {
+    const current = query(
+      home,
+      '.codex-global-state.sqlite',
+      "SELECT value FROM settings WHERE scope='global' AND key='thread-project-assignments'",
+    );
+    const assignments = JSON.parse(current[0]?.value || '{}');
+    const info = query(
+      home,
+      'state_5.sqlite',
+      'SELECT id, name, archived FROM threads WHERE id IN (' +
+        chatIds.map(() => '?').join(',') +
+        ')',
+      chatIds,
+    );
+    const extra = Object.keys(assignments).filter(
+      (id) =>
+        isID(id) &&
+        Object.hasOwn(library.aliases || {}, assignments[id]?.projectId) &&
+        !chatIds.includes(id),
+    );
+    if (extra.length > 500) return rows;
+    if (extra.length) {
+      const present = query(
+        home,
+        'state_5.sqlite',
+        'SELECT id FROM threads WHERE archived=0 AND id IN (' +
+          extra.map(() => '?').join(',') +
+          ')',
+        extra,
+      );
+      const kept = new Set(present.map((r) => r.id));
+      for (const id of extra) if (!kept.has(id)) delete assignments[id];
+    }
+    return decorate(rows, library, new Map(info.map((r) => [r.id, r])), assignments);
+  } catch {
+    // Missing metadata must never hide native rows.
+    return rows;
+  }
 }
 
 function preferences(dataDirectory) {
@@ -105,8 +158,21 @@ function preferences(dataDirectory) {
     const file = path.join(dataDirectory, 'folders.json');
     const info = fs.lstatSync(file);
     if (!info.isFile() || info.size > 65536) return {};
-    const { keepFolders, auxiliaryRoots } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { keepFolders, auxiliaryRoots };
+    const { keepFolders, auxiliaryRoots, registeredOnly } = JSON.parse(
+      fs.readFileSync(file, 'utf8'),
+    );
+    const result = { keepFolders, auxiliaryRoots, registeredOnly: registeredOnly === true };
+    if (result.registeredOnly && process.platform === 'darwin') {
+      try {
+        const index = path.join(dataDirectory, 'library.json');
+        const st = fs.lstatSync(index);
+        if (st.isFile() && st.size <= 524288)
+          result.library = JSON.parse(fs.readFileSync(index, 'utf8'));
+      } catch {
+        /* Optional private mapping. */
+      }
+    }
+    return result;
   } catch {
     return {};
   }
@@ -140,10 +206,12 @@ export function activate({ rpc, signal, dataDirectory }) {
   const override = process.env.CODEX_HOME;
   const home = override && path.isAbsolute(override) ? override : path.join(os.homedir(), '.codex');
   let targets = new Map(),
+    chats = new Set(),
     busy = false;
   function snapshot() {
     const current = new Map();
     const rows = readLayout(home, { ...preferences(dataDirectory), targets: current });
+    chats = new Set(rows.flatMap((r) => (r.shortcuts || []).map((item) => item.id)));
     targets = current;
     return rows;
   }
@@ -177,7 +245,28 @@ export function activate({ rpc, signal, dataDirectory }) {
       busy = false;
     }
   });
+  const offChat = rpc.handle('openChat', async (id) => {
+    if (process.platform !== 'darwin' || !isID(id) || !chats.has(id) || signal?.aborted || busy)
+      return false;
+    busy = true;
+    try {
+      snapshot();
+      if (!chats.has(id) || signal?.aborted) return false;
+      await promisify(execFile)(
+        '/usr/bin/open',
+        ['-b', 'com.openai.codex', 'codex://threads/' + id],
+        { shell: false, timeout: 6000, signal, maxBuffer: 16384 },
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      busy = false;
+    }
+  });
   return () => {
+    chats.clear();
+    offChat?.();
     targets.clear();
     offCompose?.();
     off?.();

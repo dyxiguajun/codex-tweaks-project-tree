@@ -47,3 +47,5 @@ playwright-cli --session tree-review close
 ## 发布包
 
 `node checks/package.mjs HEAD` 从 Git 提交导出 `dist/release/ct-project-tree.zip` 和 `SHA256SUMS.txt`。也可传已存在的版本标签，脚本会检查标签和清单版本是否一致。只包含入口、源码、说明、预览和许可证。发布前在独立 Tweaks 配置中安装 ZIP 并检查编译、授权提示和停用清理。
+
+在隔离示例页执行 `playwright-cli --session tree-review run-code --filename checks/browser-library.js` 可验证真实父目录、合并入口、展开更多、键盘和卸载恢复。示例只记录点击 ID，不调用本机 Codex。

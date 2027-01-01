@@ -81,6 +81,13 @@ writeFileSync(
   module.exports.activate({
     root:document.getElementById('mount'),
     node:{invoke:async(method,id)=>{
+      if(method==='openChat'){document.querySelector('#mount').dataset.opened=id;return true;}
+      if(location.search==='?library'){
+        const data = ${JSON.stringify(records)};
+        data.find(r=>r.ids[0]==='Website').mergedInto='Design';
+        data.find(r=>r.ids[0]==='Design').shortcuts=[{id:'demo',from:'Website',title:'旧项目的对话'},...Array.from({length:5},(_,i)=>({id:'other-'+i,from:'Website',title:'归类测试 '+i}))];
+        return data;
+      }
       if(method==='compose'){document.querySelector('#mount').dataset.compose=id;return true;}
       return grouped ? ${JSON.stringify(automatic)} : ${JSON.stringify(records)};
     }},

@@ -430,3 +430,49 @@ test('Mac folder handoff uses an exact directory argument without a shell or mes
   assert.equal(await composeInFolder(dir, abort.signal, run), false);
   assert.equal(calls.length, 1);
 });
+
+import { decorate } from '../src/library.js';
+test('registered-only uses the actual root and ordinary nested projects, without placeholders', () => {
+  const folders = {
+    root: project('/a/Work'),
+    media: project('/a/Work/Edit'),
+    ref: project('/a/Work/Reference'),
+    art: project('/a/Work/Edit/Art'),
+    repo: project('/a/Work/Reference/Repo'),
+    other: project('/a/Side'),
+  };
+  const rows = workspaceLayout(folders, [], {}, '/a', 'darwin', {
+    registeredOnly: true,
+    targets: new Map(),
+  });
+  assert.deepEqual(parents(rows), {
+    root: null,
+    media: 'root',
+    ref: 'root',
+    art: 'media',
+    repo: 'ref',
+    other: null,
+  });
+  assert(rows.every((r) => !r.title && !r.fallbackTitle && !r.canCompose));
+});
+test('filing respects native moves, archive, new assignments and unrecognized IDs', () => {
+  const [dst, old, tid, next] = [1, 2, 3, 4].map((n) => '00000000-0000-4000-8000-00000000000' + n);
+  const map = {
+    version: 1,
+    folders: [dst],
+    aliases: { [old]: dst },
+    chats: [
+      { id: tid, title: 'Old', to: dst, from: old },
+      { id: '../unsafe', to: dst, title: 'bad' },
+    ],
+  };
+  const rows = () => [{ ids: [dst] }, { ids: [old] }];
+  const meta = new Map([[tid, { name: 'Current', archived: 0 }]]);
+  const show = decorate(rows(), map, meta, { [tid]: { projectId: old } });
+  assert.equal(show[1].mergedInto, dst);
+  assert.deepEqual(show[0].shortcuts, [{ id: tid, title: 'Current', from: old }]);
+  assert(!decorate(rows(), map, meta, { [tid]: { projectId: dst } })[0].shortcuts);
+  assert(!decorate(rows(), map, meta, { [next]: { projectId: old } })[1].mergedInto);
+  assert(!decorate(rows(), map, new Map([[tid, { archived: 1 }]]))[0].shortcuts);
+  assert(!decorate(rows(), map, new Map())[0].shortcuts);
+});
