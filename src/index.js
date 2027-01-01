@@ -179,14 +179,18 @@ function collect(refs) {
   return roots;
 }
 
-// A virtual folder is only a disclosure button. Native project rows and all
-// conversation controls stay under React's own wrappers, including on refresh.
-function folderControls(records, registry, refresh) {
+// The folder disclosure and compose action are siblings. Native project rows
+// and conversation controls stay under React's own wrappers on refresh.
+function folderControls(records, registry, refresh, compose) {
   const labels = new Map(
     records
       .filter((r) => r.fallbackTitle || (r.title && r.ids?.[0]?.startsWith('group/')))
       .map((r) => [r.ids[0], r.fallbackTitle || r.title]),
   );
+  const composable = new Set(records.filter((r) => r.canCompose).map((r) => r.ids[0]));
+  const zh = (document.documentElement.lang || navigator.language || '')
+    .toLowerCase()
+    .startsWith('zh');
   const storage = 'ct-project-tree:folders:1';
   const buttons = new Map();
   let closed = new Set();
@@ -214,16 +218,62 @@ function folderControls(records, registry, refresh) {
   function control(list, id, count, firstSlot) {
     if (!buttons.has(list)) buttons.set(list, new Map());
     const map = buttons.get(list);
-    let button = map.get(id);
-    if (!button) {
-      button = document.createElement('button');
+    let wrapper = map.get(id);
+    if (
+      wrapper &&
+      (!wrapper.firstElementChild?.hasAttribute('data-ct-pt-group') ||
+        (composable.has(id) && !wrapper.querySelector('[data-ct-pt-compose]')))
+    ) {
+      wrapper.remove();
+      wrapper = null;
+    }
+    if (!wrapper) {
+      wrapper = document.createElement('div');
+      wrapper.setAttribute('data-ct-pt-folder-row', '');
+      const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('data-ct-pt-group', id);
       const name = document.createElement('span'),
         badge = document.createElement('span');
       name.textContent = labels.get(id);
       badge.setAttribute('aria-hidden', 'true');
-      button.append(name, badge);
+      const glyph = document.createElement('i');
+      glyph.setAttribute(FOLDER, '');
+      glyph.setAttribute('aria-hidden', 'true');
+      button.append(glyph, name, badge);
+      wrapper.append(button);
+      if (composable.has(id)) {
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.setAttribute('data-ct-pt-compose', '');
+        const title = zh ? `在「${labels.get(id)}」中新建会话` : `New chat in ${labels.get(id)}`;
+        add.title = title;
+        add.setAttribute('aria-label', title);
+        add.textContent = '+';
+        add.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          if (add.disabled || !wrapper.isConnected || event.detail > 1) return;
+          add.disabled = true;
+          add.setAttribute('aria-busy', 'true');
+          wrapper.querySelector('[role=alert]')?.remove();
+          let ok = false;
+          try {
+            ok = await compose(id);
+          } catch {}
+          if (!wrapper.isConnected) return;
+          add.disabled = false;
+          add.removeAttribute('aria-busy');
+          if (!ok) {
+            const note = document.createElement('span');
+            note.setAttribute('role', 'alert');
+            note.textContent = zh
+              ? '无法打开目录，请检查路径后重试。'
+              : 'Could not open this folder. Check its location and retry.';
+            wrapper.append(note);
+          }
+        });
+        wrapper.append(add);
+      }
       button.addEventListener('click', (e) => {
         e.stopPropagation();
         toggle(id);
@@ -236,8 +286,9 @@ function folderControls(records, registry, refresh) {
           if ((e.key === 'ArrowLeft') !== closed.has(id)) toggle(id);
         }
       });
-      map.set(id, button);
+      map.set(id, wrapper);
     }
+    const button = wrapper.firstElementChild;
     const expanded = String(!closed.has(id));
     if (button.getAttribute('aria-expanded') !== expanded)
       button.setAttribute('aria-expanded', expanded);
@@ -245,8 +296,8 @@ function folderControls(records, registry, refresh) {
       button.lastElementChild.textContent = String(count);
     // Reserve the project's visual slots before adjacent "show more" or
     // remote rows. Never move a host-owned element.
-    if (button.parentElement !== list) list.insertBefore(button, firstSlot);
-    return { header: button, container: button, closed: closed.has(id), virtual: true };
+    if (wrapper.parentElement !== list) list.insertBefore(wrapper, firstSlot);
+    return { header: button, container: wrapper, closed: closed.has(id), virtual: true };
   }
   function insert(rows, used) {
     if (!labels.size || !rows.size) return rows;
@@ -279,7 +330,7 @@ function folderControls(records, registry, refresh) {
       for (const p of chains.get(id)) {
         if (result.has(p)) continue;
         const folder = control(list, p, counts.get(p), slots.values().next().value);
-        used.add(folder.header);
+        used.add(folder.container);
         result.set(p, folder);
       }
       result.set(id, row);
@@ -289,7 +340,7 @@ function folderControls(records, registry, refresh) {
   function prune(used) {
     for (const [parent, map] of buttons) {
       for (const [id, el] of map)
-        if (!used.has(el)) {
+        if (!used.has(el) || !el.firstElementChild) {
           el.remove();
           map.delete(id);
         }
@@ -306,7 +357,7 @@ function folderControls(records, registry, refresh) {
   };
 }
 
-function mount(root, records, settings) {
+function mount(root, records, settings, compose) {
   const { refs, parents: registry } = links(records);
   const ranked = new Map();
   function clearRank(node, old) {
@@ -328,7 +379,12 @@ function mount(root, records, settings) {
     },
     flushStructure,
   );
-  const controls = folderControls(settings.automatic ? records : [], registry, () => queue(2));
+  const controls = folderControls(
+    settings.automatic ? records : [],
+    registry,
+    () => queue(2),
+    compose,
+  );
   function updateSelection() {
     for (const { rows } of views) {
       const selected = selectedHeader(rows);
@@ -475,7 +531,10 @@ function mount(root, records, settings) {
             continue;
           }
           if (
-            (nodes === m.removedNodes && n.hasAttribute('data-ct-pt-group')) ||
+            (nodes === m.removedNodes &&
+              (n.hasAttribute('data-ct-pt-group') ||
+                n.hasAttribute('data-ct-pt-folder-row') ||
+                n.hasAttribute('data-ct-pt-compose'))) ||
             subtree(n, structural)
           ) {
             queue(2);
@@ -532,7 +591,11 @@ export function activate({ root, node, ui, onCleanup }) {
   function redraw() {
     if (disposed || !snapshot) return;
     unmount?.();
-    unmount = mount(root, snapshot, settings);
+    unmount = mount(root, snapshot, settings, async (id) => {
+      const ok = await node.invoke('compose', id);
+      if (ok && !disposed) void refresh();
+      return ok === true;
+    });
   }
   const settings = settingsPage(ui, redraw);
   async function refresh() {

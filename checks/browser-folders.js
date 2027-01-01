@@ -19,6 +19,23 @@ async (page) => {
     web = page.locator('#Website');
   const toggle = page.locator('[role=switch]');
   await top.waitFor();
+  const newChat = page.getByRole('button', { name: '在「Workspace」中新建会话' });
+  const glyph = async (locator) =>
+    locator.evaluate((el) => getComputedStyle(el, '::after').clipPath);
+  const folder = top.locator('i');
+  const openIcon = await glyph(folder);
+  assert(
+    openIcon.startsWith('path(') &&
+      openIcon === (await glyph(page.locator('#Docs [data-sidebar-project-drop-zone]'))),
+    'same folder glyph',
+  );
+  await newChat.click();
+  assert(
+    (await page.locator('#mount').getAttribute('data-compose')) ===
+      (await top.getAttribute('data-ct-pt-group')),
+    'new chat in exact parent',
+  );
+  assert(await web.isVisible(), 'compose leaves disclosure open');
   assert((await top.locator('span').last().textContent()) === '6', 'project count');
   assert(
     (await page.locator('[role=status]').textContent()).includes('6 个已嵌套'),
@@ -35,7 +52,18 @@ async (page) => {
   await top.press('Space');
   await web.waitFor({ state: 'hidden' });
   assert(await page.locator('#Remote').isVisible(), 'remote row');
+  assert((await glyph(folder)) !== openIcon, 'closed folder glyph');
+  await newChat.press('Enter');
+  assert(!(await web.isVisible()), 'compose leaves disclosure closed');
+  const addApp = page.getByRole('button', { name: '在「Apps」中新建会话' });
+  assert(!(await addApp.isVisible()), 'child composer hidden');
   await top.press('Enter');
+  await addApp.click();
+  assert(
+    (await page.locator('#mount').getAttribute('data-compose')) ===
+      (await apps.getAttribute('data-ct-pt-group')),
+    'nested chat destination',
+  );
   await web.waitFor({ state: 'visible' });
   await toggle.click();
   assert(
@@ -63,5 +91,5 @@ async (page) => {
   await page.locator('#preview').screenshot({ path: 'dist/interaction-review/preview.png' });
   await page.locator('#stop').click();
   assert(!(await toggle.count()) && !(await top.count()), 'cleanup');
-  return { fold: true, keyboard: true, settings: true, geometry };
+  return { fold: true, keyboard: true, settings: true, compose: true, icons: true, geometry };
 }

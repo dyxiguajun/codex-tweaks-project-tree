@@ -1,5 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
+import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { normalizeRoot } from './hierarchy.js';
 import { workspaceLayout } from './workspace.js';
@@ -63,7 +66,7 @@ function nativeIndex(home) {
   return projects;
 }
 
-export function readLayout(home) {
+export function readLayout(home, options) {
   let legacy, native;
   try {
     legacy = legacyIndex(home);
@@ -93,20 +96,90 @@ export function readLayout(home) {
     Object.defineProperty(projects, key, { value: project, enumerable: true, configurable: true });
     ordered.add(key);
   }
-  return workspaceLayout(projects, [...ordered], aliases, os.homedir());
+  return workspaceLayout(projects, [...ordered], aliases, os.homedir(), process.platform, options);
 }
 
-export function activate({ rpc, signal }) {
+function preferences(dataDirectory) {
+  if (!dataDirectory) return {};
+  try {
+    const file = path.join(dataDirectory, 'folders.json');
+    const info = fs.lstatSync(file);
+    if (!info.isFile() || info.size > 65536) return {};
+    const { keepFolders, auxiliaryRoots } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { keepFolders, auxiliaryRoots };
+  } catch {
+    return {};
+  }
+}
+
+// Use the Mac folder-open handler, which selects a single-root project. A
+// path-only new-thread link can pick a different project with that extra root.
+export async function composeInFolder(dir, signal, run = promisify(execFile)) {
+  if (
+    signal?.aborted ||
+    typeof dir !== 'string' ||
+    !path.isAbsolute(dir) ||
+    dir === path.parse(dir).root
+  )
+    return false;
+  try {
+    if (!(await fs.promises.lstat(dir)).isDirectory() || signal?.aborted) return false;
+    await run('/usr/bin/open', ['-b', 'com.openai.codex', dir], {
+      shell: false,
+      timeout: 6000,
+      signal,
+      maxBuffer: 16384,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function activate({ rpc, signal, dataDirectory }) {
   const override = process.env.CODEX_HOME;
   const home = override && path.isAbsolute(override) ? override : path.join(os.homedir(), '.codex');
-  // The only RPC has no arguments. Neither paths nor SQL come from the page.
+  let targets = new Map(),
+    busy = false;
+  function snapshot() {
+    const current = new Map();
+    const rows = readLayout(home, { ...preferences(dataDirectory), targets: current });
+    targets = current;
+    return rows;
+  }
   const off = rpc.handle('layout', () => {
     if (signal?.aborted) return null;
     try {
-      return readLayout(home);
+      return snapshot();
     } catch {
       return null;
-    } // Keep the previous tree while SQLite is busy or unavailable.
+    }
   });
-  return () => off?.();
+  // Only a previously listed folder ID is accepted. Rebuild the map at
+  // click time to reject stale targets. The renderer cannot supply paths.
+  const offCompose = rpc.handle('compose', async (id) => {
+    if (
+      process.platform !== 'darwin' ||
+      signal?.aborted ||
+      busy ||
+      typeof id !== 'string' ||
+      !targets.has(id)
+    )
+      return false;
+    const dir = targets.get(id);
+    busy = true;
+    try {
+      snapshot();
+      return targets.get(id) === dir && (await composeInFolder(dir, signal));
+    } catch {
+      return false;
+    } finally {
+      busy = false;
+    }
+  });
+  return () => {
+    targets.clear();
+    offCompose?.();
+    off?.();
+  };
 }

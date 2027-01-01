@@ -15,6 +15,7 @@ export function workspaceLayout(
   aliases = {},
   home,
   platform = process.platform,
+  { keepFolders = [], auxiliaryRoots = [], targets } = {},
 ) {
   const windows = platform === 'win32';
   const api = windows ? path.win32 : path.posix;
@@ -24,6 +25,14 @@ export function workspaceLayout(
   const broad = new Set(
     ['Desktop', 'Documents', 'Downloads'].map((name) => (windows ? name.toLowerCase() : name)),
   );
+  const preferences = (items) =>
+    new Set(
+      (Array.isArray(items) ? items : [])
+        .map((item) => normalizeRoot(item, platform))
+        .filter(Boolean),
+    );
+  const keep = preferences(keepFolders),
+    auxiliary = preferences(auxiliaryRoots);
   const names = new Map();
   const resolved = new Map();
   function localPath(raw) {
@@ -61,8 +70,12 @@ export function workspaceLayout(
   for (const id of new Set([...order.filter((id) => ids.has(id)), ...ids])) {
     const raw = projects[id]?.rootPaths;
     if (!Array.isArray(raw) || !raw.length) continue;
-    const paths = raw.map(localPath);
-    if (paths.some((p) => !p)) continue;
+    const all = raw.map(localPath);
+    if (all.some((p) => !p)) continue;
+    // Additional read roots can be ignored for placement only. A multi-root
+    // record never takes ownership of a directory just because one remains.
+    const primary = all.filter((p) => !auxiliary.has(p));
+    const paths = primary.length ? primary : all;
     let dir = paths[0];
     for (const other of paths) {
       while (!inside(dir, other) && api.dirname(dir) !== dir) dir = api.dirname(dir);
@@ -72,7 +85,7 @@ export function workspaceLayout(
       }
     }
     if (!dir) continue;
-    const multiple = paths.some((p) => p !== paths[0]);
+    const multiple = all.some((p) => p !== all[0]);
     roots.set(id, { dir, multiple });
     if (!multiple && !folders.has(dir)) folders.set(dir, id);
     for (let child = dir; api.dirname(child) !== child; child = api.dirname(child)) {
@@ -87,17 +100,18 @@ export function workspaceLayout(
   const virtual = new Map(),
     fallback = new Map();
   for (const [dir, children] of branches) {
-    if (children.size < 2 || dir === api.dirname(dir)) continue;
+    if ((children.size < 2 && !keep.has(dir)) || dir === api.dirname(dir)) continue;
     if (user && (inside(dir, user) || (api.dirname(dir) === user && broad.has(api.basename(dir)))))
       continue;
     if (dir.split(api.sep).some((part) => part.startsWith('.'))) continue;
+    const target = folders.get(dir) || groupId(dir);
+    if (targets && platform === 'darwin') targets.set(target, dir);
     if (folders.has(dir)) {
       fallback.set(folders.get(dir), names.get(dir) || api.basename(dir));
       continue;
     }
-    const id = groupId(dir);
-    folders.set(dir, id);
-    virtual.set(id, dir);
+    folders.set(dir, target);
+    virtual.set(target, dir);
   }
   function nearest(dir, includeSelf = false) {
     if (includeSelf && folders.has(dir)) return folders.get(dir);
@@ -115,5 +129,9 @@ export function workspaceLayout(
   for (const [id, dir] of virtual) {
     records.push({ ids: [id], title: names.get(dir) || api.basename(dir), parent: nearest(dir) });
   }
+  if (targets)
+    for (const row of records) {
+      if (targets.has(row.ids[0])) row.canCompose = true;
+    }
   return records;
 }

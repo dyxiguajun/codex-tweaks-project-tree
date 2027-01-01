@@ -31,7 +31,8 @@ const automatic = workspaceLayout(
   [],
   { Design: 'mappedDesign' },
   '/demo',
-  'linux',
+  'darwin',
+  { targets: new Map() },
 );
 const rows = ['Docs', 'Icons', 'Studio', 'mappedDesign', 'Website', 'Mobile', 'Remote']
   .map((id) => {
@@ -79,7 +80,10 @@ writeFileSync(
   const grouped = location.search === '?folders';
   module.exports.activate({
     root:document.getElementById('mount'),
-    node:{invoke:async()=>grouped ? ${JSON.stringify(automatic)} : ${JSON.stringify(records)}},
+    node:{invoke:async(method,id)=>{
+      if(method==='compose'){document.querySelector('#mount').dataset.compose=id;return true;}
+      return grouped ? ${JSON.stringify(automatic)} : ${JSON.stringify(records)};
+    }},
     ui:grouped ? {settingsSections:{register({mount}) {
       return {unregister: mount(document.querySelector('#settings'))};
     }}} : undefined,

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { hierarchy } from '../src/hierarchy.js';
-import { activate, readLayout } from '../src/node.js';
+import { activate, readLayout, composeInFolder } from '../src/node.js';
 
 const project = (...rootPaths) => ({ rootPaths });
 const parents = (rows) => Object.fromEntries(rows.map((r) => [r.ids[0], r.parent]));
@@ -130,27 +130,26 @@ test('read-only SQLite query, project aliases and dynamic refresh', (t) => {
   }
 });
 
-test('RPC ignores caller-supplied paths and cleans up without creating databases', (t) => {
+test('RPC ignores caller-supplied paths and cleans up without creating databases', async (t) => {
   const home = fixture(t);
   const old = process.env.CODEX_HOME;
   process.env.CODEX_HOME = home;
-  let handler;
+  const handlers = new Map();
   try {
     const close = activate({
       rpc: {
         handle(name, cb) {
-          assert.equal(name, 'layout');
-          handler = cb;
-          return () => {
-            handler = null;
-          };
+          handlers.set(name, cb);
+          return () => handlers.delete(name);
         },
       },
     });
-    assert.equal(handler({ path: 'ignored' }), null);
+    assert.equal(handlers.get('layout')({ path: 'ignored' }), null);
+    assert.equal(await handlers.get('compose')({ path: home }), false);
+    assert.equal(await handlers.get('compose')(home), false);
     assert.deepEqual(fs.readdirSync(home), []);
     close();
-    assert.equal(handler, null);
+    assert.equal(handlers.size, 0);
   } finally {
     if (old === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = old;
@@ -371,4 +370,63 @@ test('native-only folders, mixed indexes and legacy aliases do not double count'
   assert.deepEqual(parents(both), { root: null, oldA: 'root', B: 'root', C: 'root' });
   assert.deepEqual(both.find((r) => r.ids[0] === 'oldA').ids, ['oldA', 'A']);
   assert(!JSON.stringify(both).includes(home));
+});
+
+test('Mac compose targets stay bound to exact parent folders, including an auxiliary root and a single child', () => {
+  const work = '/example/Workspace',
+    targets = new Map();
+  const rows = workspaceLayout(
+    {
+      top: project(work),
+      team: project(work + '/Team'),
+      multi: project(work + '/Team/Code', work, work + '/Shared'),
+      a: project(work + '/Assets/A'),
+      b: project(work + '/Assets/B'),
+      single: project(work + '/Research/Tools/Sample'),
+    },
+    [],
+    {},
+    '/example',
+    'darwin',
+    { keepFolders: [work + '/Research'], auxiliaryRoots: [work, work + '/Shared'], targets },
+  );
+  assert.equal(targets.get('top'), work);
+  assert.equal(targets.get(group(rows, 'Research')), work + '/Research');
+  assert.equal(targets.get(group(rows, 'Assets')), work + '/Assets');
+  assert(!targets.has('multi'));
+  assert.equal(parents(rows).multi, 'team');
+  assert.equal(parents(rows).single, group(rows, 'Research'));
+  assert(rows.filter((r) => r.canCompose).every((r) => targets.has(r.ids[0])));
+  assert(!JSON.stringify(rows).includes('/example'));
+});
+
+test('Mac folder handoff uses an exact directory argument without a shell or message', async (t) => {
+  const home = fixture(t),
+    dir = path.join(home, 'Icons & samples $(demo)');
+  fs.mkdirSync(dir);
+  const calls = [];
+  const run = async (...a) => calls.push(a);
+  const abort = new AbortController();
+  assert(await composeInFolder(dir, abort.signal, run));
+  assert.deepEqual(calls[0].slice(0, 2), ['/usr/bin/open', ['-b', 'com.openai.codex', dir]]);
+  assert.equal(calls[0][2].shell, false);
+  const file = path.join(home, 'file');
+  fs.writeFileSync(file, '');
+  for (const invalid of [
+    file,
+    './relative',
+    path.parse(home).root,
+    undefined,
+    path.join(home, 'removed'),
+  ]) {
+    assert.equal(await composeInFolder(invalid, abort.signal, run), false);
+  }
+  if (process.platform !== 'win32') {
+    const link = path.join(home, 'link');
+    fs.symlinkSync(dir, link);
+    assert.equal(await composeInFolder(link, abort.signal, run), false);
+  }
+  abort.abort();
+  assert.equal(await composeInFolder(dir, abort.signal, run), false);
+  assert.equal(calls.length, 1);
 });

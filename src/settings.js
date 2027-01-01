@@ -87,8 +87,8 @@ export function settingsPage(ui, redraw) {
         label.append(text('自动按共同目录分组', 'Group projects by shared folder'), input);
         const hint = document.createElement('p');
         hint.textContent = text(
-          '没有添加父目录也能折叠同组项目。分组只整理侧栏，不导入对话或移动文件。',
-          'Collapse related projects without adding their parent folder. Groups only change the sidebar. They never import chats or move files.',
+          '没有添加父目录也能折叠同组项目。点文件夹可展开或折叠，Mac 上点右侧 + 可在该目录新建会话。',
+          'Collapse related projects without adding their parent folder. On Mac, use + to start a chat in a folder.',
         );
         const message = document.createElement('p');
         message.setAttribute('role', 'status');

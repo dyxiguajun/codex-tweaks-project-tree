@@ -1,6 +1,6 @@
 {
   "name": "ct-project-tree",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "按本地目录自动分组 Codex 项目，支持折叠、同级排序和选中高亮。Automatic project folders and sibling sorting.",
   "type": "module",
   "author": "dyxiguajun",
@@ -31,7 +31,7 @@
     },
     "permissions": {
       "node": {
-        "reason": "只读查询本机 Codex 项目索引。macOS 和 Linux 上也检查用户主目录内已登记项目根的单层符号链接。向侧栏返回项目 ID、层级和分组名。不扫描目录、不读聊天或密钥、不联网。"
+        "reason": "只读查询本机 Codex 项目索引和包内目录偏好。macOS 和 Linux 仅检查主目录下已登记根的单层链接。Mac 上点击分组的新建会话按钮时，用系统 /usr/bin/open 将该文件夹交给 Codex。只返回 ID、层级和分组名，不扫描目录、不查询聊天或密钥、不联网。"
       }
     },
     "priority": 20,

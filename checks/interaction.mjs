@@ -440,7 +440,7 @@ test('Mac 侧栏真实包装层内生成分组，折叠后不留空位且可停�
   assert(pp && edit);
   assert.equal(doc.querySelectorAll('[data-ct-pt-group]').length, 2);
   assert.equal(pp.lastElementChild.textContent, '5');
-  assert.equal(pp.style.getPropertyValue('--ct-pt-rank'), '0');
+  assert.equal(pp.parentElement.style.getPropertyValue('--ct-pt-rank'), '0');
   assert.equal(
     box('Remote').parentElement.parentElement.style.getPropertyValue('--ct-pt-rank'),
     '7',
@@ -453,11 +453,11 @@ test('Mac 侧栏真实包装层内生成分组，折叠后不留空位且可停�
   assert(!box('P').hasAttribute(prefix + 'hidden'));
   pp.click();
   await tick();
-  assert(edit.hasAttribute(prefix + 'hidden'));
+  assert(edit.parentElement.hasAttribute(prefix + 'hidden'));
   assert(!box('Remote').hasAttribute(prefix + 'hidden'));
   pp.click();
   await tick();
-  assert(!edit.hasAttribute(prefix + 'hidden'));
+  assert(!edit.parentElement.hasAttribute(prefix + 'hidden'));
   assert(box('Q').hasAttribute(prefix + 'hidden'));
   edit.click();
   await tick();
@@ -592,4 +592,59 @@ test('未加载的真实父项目暂用分组，项目出现后只保留原生�
   assert(!q('[data-ct-pt-group]'));
   assert.equal(header('P').querySelector('.add'), create);
   assert.equal(box('A').getAttribute(prefix + 'depth'), '1');
+});
+
+test('文件夹图标与独立新建按钮可同时使用，失败可重试，不触发折叠、拖动或重复请求', async (t) => {
+  const rows = [
+    { ids: ['P'], parent: null, fallbackTitle: 'Root', canCompose: true },
+    { ids: ['A'], parent: 'P' },
+    { ids: ['B'], parent: 'P' },
+  ];
+  let resolve;
+  const calls = [];
+  const { q, box, tick, header, start, clear, doc, stop } = await setup(t, false, {
+    invoke: async (method, id) => {
+      if (method === 'layout') return rows;
+      calls.push([method, id]);
+      return new Promise((done) => {
+        resolve = done;
+      });
+    },
+  });
+  const native = box('P');
+  native.remove();
+  await tick();
+  const open = q('[data-ct-pt-group]'),
+    add = q('[data-ct-pt-compose]');
+  assert(open.querySelector('i[' + prefix + 'folder]'));
+  assert.equal(add.parentElement, open.parentElement);
+  assert(!open.contains(add));
+  assert.match(add.getAttribute('aria-label'), /Root/);
+  await start(add);
+  clear();
+  open.click();
+  await tick();
+  assert.equal(open.getAttribute('aria-expanded'), 'false');
+  add.click();
+  add.click();
+  assert.equal(add.disabled, true);
+  assert.deepEqual(calls, [['compose', 'P']]);
+  resolve(false);
+  await tick();
+  assert(q('[role=alert]'));
+  assert(!add.disabled);
+  add.click();
+  assert(!q('[role=alert]'));
+  resolve(true);
+  await tick();
+  assert.equal(open.getAttribute('aria-expanded'), 'false');
+  assert.equal(calls.length, 2);
+  doc.querySelector('section').append(native);
+  await tick();
+  assert(!q('[data-ct-pt-compose]'));
+  assert(!q('[data-ct-pt-folder-row]'));
+  assert(header('P').querySelector('.add'));
+  stop();
+  add.click();
+  assert.equal(calls.length, 2);
 });

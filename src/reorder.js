@@ -44,7 +44,7 @@ function merge(base, preference) {
   return base.map((id) => (members.has(id) ? known[index++] : id));
 }
 function nameOf(row) {
-  if (row.virtual) return row.header.firstElementChild.textContent;
+  if (row.virtual) return row.header.querySelector('span').textContent;
   const label = row.header.querySelector(
     '[data-sidebar-project-name],[data-app-action-sidebar-project-name],.label',
   );

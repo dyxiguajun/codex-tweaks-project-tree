@@ -21,7 +21,7 @@ This third-party [Codex Tweaks](https://github.com/codex-tweaks/codex-tweaks) AP
 2. Build `ct-project-tree` when prompted. Review the code, grant Node access to the exact build you trust and enable the package. Use only one project tree at a time.
 3. Connect Tweaks to Codex. Group the sidebar by project and show more projects if needed. Automatic folders are on by default.
 
-**Starting a chat in the parent folder** requires adding that directory as a local Codex project. Numbered groups are disclosure controls. When the real project is visible its native row, conversations and new chat action take precedence. The package never imports chats, changes their membership or moves files.
+**Start a chat in a parent folder** with the **+** button next to a folder on Mac, even when collapsed. Codex may ask to add that folder as a project. Click the folder name or icon to expand or collapse it. A visible native project keeps its own new chat control. On other platforms, add the parent as a local project first. The package never sends a message, imports chats or moves files.
 
 ## Controls
 
@@ -46,7 +46,8 @@ Use the Tweaks Git updater to select a newer or older stable tag. For manual ins
 **Node authorization grants full local execution as your user.** Review the [backend](../src/node.js), [folder matching](../src/workspace.js) and [renderer](../src/index.js) before granting access.
 
 - The backend reads local projects, order and ID aliases in `.codex-global-state.sqlite` and project fields in the `projects` and `project_roots` tables of `state_5.sqlite`. Either index can work alone. It uses an absolute `CODEX_HOME` or defaults to `~/.codex`. On macOS and Linux it checks one symlink hop at registered roots under home and only accepts targets under home.
-- The UI receives IDs, aliases, parent relationships and folder labels. It uses sidebar titles, selection and collapse markers. Preferences, disclosure state and ordering are stored locally under `ct-project-tree:` keys.
+- On Mac, clicking + rechecks the folder ID against the index and hands the directory to `com.openai.codex` through `/usr/bin/open`. The page cannot supply paths or commands. Codex may register that project. Optional private `folders.json` accepts arrays of absolute paths in `keepFolders` for single-branch groups and `auxiliaryRoots` for extra workspace roots ignored when grouping.
+- The UI receives IDs, aliases, parent relationships, folder labels and button availability. It uses sidebar titles, selection and collapse markers. Preferences, disclosure state and ordering are stored locally under `ct-project-tree:` keys.
 - No directory scans, conversation queries, credential access, model requests, runtime networking or third-party runtime packages. Installation and compiler downloads may need a connection.
 
 ## Compatibility and development
